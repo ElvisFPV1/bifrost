@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="nb">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#060a16" />
+    <title>Bifrost – hva er det på himmelen?</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="top">
+        <div class="brand" title="Bifrost">Bifrost</div>
+        <button id="btn-loc" class="icon" title="Bruk min posisjon" aria-label="Bruk min posisjon">◎</button>
+        <div id="loc-label" class="loc"></div>
+        <div class="spacer"></div>
+        <button id="btn-compass" class="icon" title="Styr med mobilens kompass" aria-label="Kompassmodus">🧭</button>
+        <button id="btn-what" title="Hva er midt i bildet?">Hva er her?</button>
+        <button id="btn-view">Kart</button>
+        <button id="btn-layers" class="icon" title="Lag og innstillinger" aria-label="Lag og innstillinger">☰</button>
+      </header>
+      <main>
+        <div id="sky-wrap" class="pane"></div>
+        <div id="map-wrap" class="pane" hidden><div id="map" class="fill"></div></div>
+        <div id="readout" class="readout"></div>
+        <div id="status" class="status"></div>
+        <aside id="info" class="sheet" hidden>
+        <div class="sheet-head">
+          <h2 id="info-title"></h2>
+          <button class="close" data-close="info" aria-label="Lukk">✕</button>
+        </div>
+        <table id="info-table"></table>
+        <div class="row">
+          <button id="info-center">Sentrer</button>
+          <label class="chk"><input type="checkbox" id="info-follow" /> Følg</label>
+          <a id="info-link" target="_blank" rel="noopener"></a>
+        </div>
+        </aside>
+
+        <aside id="what" class="sheet" hidden>
+        <div class="sheet-head">
+          <h2>Nær midten av bildet</h2>
+          <button class="close" data-close="what" aria-label="Lukk">✕</button>
+        </div>
+        <ul id="what-list" class="list"></ul>
+        </aside>
+
+        <aside id="layers" class="sheet" hidden>
+        <div class="sheet-head">
+          <h2>Lag og innstillinger</h2>
+          <button class="close" data-close="layers" aria-label="Lukk">✕</button>
+        </div>
+        <div class="grid2" id="layer-checks"></div>
+        <label class="field">Øyehøyde over bakke/dekk (m)
+          <input type="number" id="eye-height" min="0" max="3000" step="0.5" />
+        </label>
+        <label class="field">Bakgrunnskart
+          <select id="basemap"><option value="topo">Kartverket topo</option><option value="osm">OpenStreetMap</option></select>
+        </label>
+        <div class="row"><button id="btn-share">Kopier delingslenke</button></div>
+        <p class="muted small" id="server-health"></p>
+        <p class="muted small">
+          Data: flyposisjoner fra adsb.lol (ODbL), med adsb.fi som reserve ·
+          satellittbaner fra CelesTrak · stjerner fra d3-celestial (BSD) · planeter med Astronomy Engine ·
+          innretninger fra Sokkeldirektoratet (NLOD) · kart © Kartverket / OpenStreetMap · høydedata AWS Terrain Tiles.
+        </p>
+        </aside>
+
+        <div id="hint" class="hint">Velg hvor du står i <b>Kart</b>. Dra for å se rundt, knip/rull for å zoome, trykk på et objekt for info.</div>
+      </main>
+
+      <footer class="timebar">
+        <button id="t-live" class="live">Nå</button>
+        <button id="t-back" title="10 minutter tilbake">−10m</button>
+        <input type="range" id="t-slider" min="-86400" max="43200" step="10" value="0" aria-label="Tidspunkt" />
+        <button id="t-fwd" title="10 minutter fram">+10m</button>
+        <select id="t-speed" title="Avspillingsfart">
+          <option value="0">⏸</option><option value="1">▶ 1×</option><option value="10">▶ 10×</option>
+          <option value="60">▶ 60×</option><option value="600">▶ 600×</option>
+        </select>
+        <input type="datetime-local" id="t-input" step="1" aria-label="Velg tidspunkt" />
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
