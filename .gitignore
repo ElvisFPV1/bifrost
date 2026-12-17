@@ -1,7 +1,9 @@
 node_modules/
 web/dist/
-data/
-data-raw/
+/data/
+/data-raw/
+server/data/
 .env
 __pycache__/
 *.sqlite*
+.wrangler/
