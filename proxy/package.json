@@ -1,0 +1,6 @@
+{
+  "name": "bifrost-adsb-proxy",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}
