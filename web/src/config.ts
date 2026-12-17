@@ -6,7 +6,7 @@
  * Kan overstyres ved bygging med VITE_ADSB_PROXY.
  */
 export const ADSB_PROXY: string =
-  (import.meta.env.VITE_ADSB_PROXY as string | undefined) || "https://bifrost-adsb.REPLACE.workers.dev";
+  (import.meta.env.VITE_ADSB_PROXY as string | undefined) || "https://bifrost-adsb.dfpjn85v42.workers.dev";
 
 /** Radius (nautiske mil) rundt observatøren det hentes fly for. Fly i 12 km høyde er synlige ca. 210 nm unna. */
 export const ADSB_RADIUS_NM = 250;
