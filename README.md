@@ -19,7 +19,7 @@ Et himmelkart for Norge og sokkelen. Velg hvor du står (eller en plattform offs
 
 ```
 web/      Nettsiden (Vite + TypeScript, MapLibre, astronomy-engine, satellite.js) – publiseres til GitHub Pages
-worker/   Cloudflare Worker som videresender ADS-B-kall (flykildene tillater ikke kall direkte fra nettleseren)
+proxy/    Vercel-funksjon som videresender ADS-B-kall (flykildene tillater ikke kall direkte fra nettleseren)
 tools/    build_sky_data.py (stjernekatalog), fetch_installations.py (innretninger, kjøres i Actions)
 server/   Python-server med 24 timers flyhistorikk – for senere, brukes ikke av live-siden
 ```
@@ -30,7 +30,8 @@ Nettsiden er helt statisk. Satellittbaner hentes direkte fra CelesTrak og mellom
 
 - Hver push til `main` bygger og publiserer siden med GitHub Actions (`.github/workflows/pages.yml`).
 - Adressen til proxyen settes i repo-variabelen `ADSB_PROXY_URL` (Settings → Secrets and variables → Actions → Variables), eller i `web/src/config.ts`.
-- Proxyen: lim inn `worker/worker.js` i en Cloudflare Worker (eller kjør `npx wrangler deploy` i `worker/`). Tillatte nettsider står i `ALLOWED_ORIGINS`.
+- Proxyen (`proxy/`) ligger på Vercel (prosjekt `bifrost-adsb`, rotmappe `proxy`) og oppdateres automatisk ved push. Adresse: https://bifrost-adsb.vercel.app. Tillatte nettsider står i `ALLOWED_ORIGINS` i `proxy/api/point.js`. Status for kildene: `/api/point?probe=1`.
+- Cloudflare Workers fungerer ikke som proxy: både adsb.lol og adsb.fi blokkerer Cloudflares servere.
 
 ## Kjøre lokalt
 

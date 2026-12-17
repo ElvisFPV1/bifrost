@@ -1,12 +1,12 @@
 // Innstillinger for den serverløse live-versjonen.
 
 /**
- * Cloudflare Worker som videresender ADS-B-kall til adsb.lol (med adsb.fi som reserve).
+ * Vercel-funksjon (proxy/) som videresender ADS-B-kall til adsb.lol (med adsb.fi som reserve).
  * Nødvendig fordi flykildene ikke tillater kall rett fra nettleseren (CORS).
  * Kan overstyres ved bygging med VITE_ADSB_PROXY.
  */
 export const ADSB_PROXY: string =
-  (import.meta.env.VITE_ADSB_PROXY as string | undefined) || "https://bifrost-adsb.dfpjn85v42.workers.dev";
+  (import.meta.env.VITE_ADSB_PROXY as string | undefined) || "https://bifrost-adsb.vercel.app";
 
 /** Radius (nautiske mil) rundt observatøren det hentes fly for. Fly i 12 km høyde er synlige ca. 210 nm unna. */
 export const ADSB_RADIUS_NM = 250;
