@@ -1,5 +1,8 @@
 {
   "regions": ["arn1"],
+  "functions": {
+    "api/collect.js": { "maxDuration": 60 }
+  },
   "rewrites": [
     { "source": "/v2/point/:lat/:lon/:r", "destination": "/api/point?lat=:lat&lon=:lon&r=:r" },
     { "source": "/", "destination": "/api/point" }

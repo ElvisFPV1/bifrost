@@ -2,12 +2,14 @@ import "./style.css";
 import { computeSolarSystem, computeStars, loadCatalog } from "./astro";
 import type { StarField, SunInfo } from "./astro";
 import { acStatus, aircraftGeoJSON, aircraftObjects, ensureLive } from "./aircraft";
+import { ensureHistory, historyCovers, histStatus } from "./history";
 import { compassActive, compassSupported, startCompass, stopCompass } from "./compass";
 import { compassName } from "./geo";
 import type { Observer } from "./geo";
 import { MapView } from "./mapview";
 import { computeSatellites, loadSatellites, satStatus } from "./satellites";
 import { SkyView } from "./skyview";
+import { HISTORY_HOURS } from "./config";
 import { shareUrl, store } from "./state";
 import type { Layers, SkyObject } from "./state";
 import { computeHorizon } from "./terrain";
@@ -92,14 +94,15 @@ function frame(nowPerf: number): void {
     }
   }
   if (s.layers.aircraft) {
-    // Live-versjonen: fly vises bare i sanntid
+    // Sanntid fra proxyen, eller historikk (siste 24 t) når tidslinjen er flyttet bakover
     const tSec = t / 1000;
-    if (live) {
-      ensureLive(obs.lat, obs.lon);
-      if (realNow - last.ac > 100) { aircraft = aircraftObjects(tSec, obs); last.ac = realNow; }
-    } else aircraft = [];
-    if (map && s.view === "map" && realNow - last.map > 1500) {
-      map.setAircraft(live ? aircraftGeoJSON(tSec) : { type: "FeatureCollection", features: [] });
+    const hist = !live && historyCovers(t, realNow);
+    if (live) ensureLive(obs.lat, obs.lon);
+    else if (hist) ensureHistory(obs.lat, obs.lon, t);
+    const show = live || hist;
+    if (realNow - last.ac > 100) { aircraft = show ? aircraftObjects(tSec, obs, live) : []; last.ac = realNow; }
+    if (map && s.view === "map" && realNow - last.map > (s.playSpeed ? 250 : 1500)) {
+      map.setAircraft(show ? aircraftGeoJSON(tSec, live) : { type: "FeatureCollection", features: [] });
       last.map = realNow;
     }
   } else aircraft = [];
@@ -355,9 +358,16 @@ function updateStatus(): void {
   const parts: string[] = [];
   const errs: string[] = [];
   if (s.layers.aircraft) {
-    if (s.time !== null) parts.push("Fly: bare i sanntid (trykk Nå)");
-    else parts.push(`Fly: ${aircraft.length}`);
-    if (acStatus.error) errs.push(acStatus.error);
+    if (s.time === null) {
+      parts.push(`Fly: ${aircraft.length}`);
+      if (acStatus.error) errs.push(acStatus.error);
+    } else if (s.time > Date.now()) parts.push("Fly: ikke for tid fram i tid");
+    else if (!historyCovers(s.time)) parts.push(`Fly: historikk finnes bare for siste ${HISTORY_HOURS} t`);
+    else if (histStatus.state === "not_configured") parts.push("Fly: historikk er ikke satt opp ennå (bare sanntid)");
+    else if (histStatus.state === "loading" && !histStatus.snaps) parts.push("Fly: henter historikk …");
+    else if (histStatus.state === "error") errs.push(histStatus.error);
+    else if (!histStatus.snaps) parts.push("Fly: ingen lagrede flydata for dette tidspunktet");
+    else parts.push(`Fly: ${aircraft.length} (historikk)`);
   }
   if (s.layers.satellites) {
     parts.push(`Satellitter: ${sats.length}${s.layers.satAll ? "" : " synlige"}`);

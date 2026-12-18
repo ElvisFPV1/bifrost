@@ -1,8 +1,9 @@
-// Fly i sanntid: henter ADS-B (readsb v2-format) via proxyen og interpolerer mellom målingene.
+// Fly: sanntid fra ADS-B (readsb v2-format) via proxyen, og historikk (history.ts) når tidslinjen er flyttet bakover.
 import { ADSB_POLL_MS, ADSB_PROXY, ADSB_RADIUS_NM } from "./config";
 import { FT, Topocentric, fmtDist, haversine } from "./geo";
 import type { Observer } from "./geo";
 import type { SkyObject } from "./state";
+import { histInfo, historyStatesAt, historyTrail } from "./history";
 
 type Sample = [number, number, number, number | null, number | null, number | null, number | null, string | null, string | null];
 // ts (s), lat, lon, alt_ft, gs, trk, vr, flight, src
@@ -77,11 +78,26 @@ export function ensureLive(lat: number, lon: number): void {
 
 export interface AcState {
   hex: string; lat: number; lon: number; altFt: number | null; gs: number | null; trk: number | null;
-  vr: number | null; flight: string | null; src: string | null; age: number; extrapolated: boolean;
+  vr: number | null; flight: string | null; src: string | null; age: number; extrapolated: boolean; gap?: number;
 }
 
-/** Posisjon for alle fly ved tidspunkt t (sekunder): siste måling + dødregning langs kursen. */
-export function statesAt(tSec: number): AcState[] {
+/** Info om et fly: fra sanntid, ellers fra historikken. */
+function infoFor(hex: string): AcInfo {
+  const i = info.get(hex);
+  if (i) return i;
+  const h = histInfo.get(hex);
+  if (!h) return {};
+  const [, reg, type, desc, owner, cat, mil] = h;
+  return { reg: reg || undefined, type: type || undefined, desc: desc || undefined, owner: owner || undefined, cat: cat || undefined, mil: mil === 1 };
+}
+
+/** Posisjon for alle fly ved tidspunkt t (sekunder). Sanntid: siste måling + dødregning. Historikk: interpolert. */
+export function statesAt(tSec: number, live = true): AcState[] {
+  if (!live) {
+    const hs = historyStatesAt(tSec);
+    acStatus.count = hs.length;
+    return hs;
+  }
   const out: AcState[] = [];
   for (const [hex, arr] of tracks) {
     const a = arr[arr.length - 1];
@@ -104,8 +120,8 @@ export function statesAt(tSec: number): AcState[] {
   return out;
 }
 
-function trailFor(hex: string, tSec: number, topo: Topocentric): [number, number][] {
-  const arr = tracks.get(hex);
+function trailFor(hex: string, tSec: number, topo: Topocentric, live: boolean): [number, number][] {
+  const arr = live ? tracks.get(hex) : historyTrail(hex, tSec);
   if (!arr) return [];
   const pts: [number, number][] = [];
   for (const s of arr) {
@@ -124,11 +140,11 @@ const SRC: Record<string, string> = {
   adsb_icao: "ADS-B", adsb_icao_nt: "ADS-B", adsr_icao: "ADS-R", tisb_icao: "TIS-B", mlat: "MLAT (beregnet)", mode_s: "Mode S (uten posisjon)",
 };
 
-export function aircraftObjects(tSec: number, obs: Observer): SkyObject[] {
+export function aircraftObjects(tSec: number, obs: Observer, live = true): SkyObject[] {
   const topo = new Topocentric(obs);
   const out: SkyObject[] = [];
-  for (const s of statesAt(tSec)) {
-    const i = info.get(s.hex) ?? {};
+  for (const s of statesAt(tSec, live)) {
+    const i = infoFor(s.hex);
     const onGround = s.altFt == null;
     const hM = onGround ? 0 : s.altFt! * FT;
     const l = topo.look(s.lat, s.lon, hM);
@@ -138,7 +154,7 @@ export function aircraftObjects(tSec: number, obs: Observer): SkyObject[] {
     out.push({
       kind: "aircraft", id: `ac-${s.hex}`, name: callsign, az: l.az, alt: l.alt,
       color: i.mil ? "#ffb347" : heli ? "#9fff9f" : "#ffd75e",
-      trail: [...trailFor(s.hex, tSec, topo)],
+      trail: [...trailFor(s.hex, tSec, topo, live)],
       label: `${callsign}${onGround ? "" : " " + Math.round((s.altFt ?? 0) / 100) * 100 + " ft"}`,
       heading: s.trk ?? undefined,
       info: [
@@ -153,21 +169,29 @@ export function aircraftObjects(tSec: number, obs: Observer): SkyObject[] {
         ["Avstand fra deg", fmtDist(l.range)],
         ["Høyde over horisont", `${l.alt.toFixed(1)}°`],
         ["Retning", `${l.az.toFixed(0)}°`],
-        ["Kilde", (SRC[s.src ?? ""] ?? s.src ?? "ukjent") + (s.extrapolated ? ` (beregnet fra måling ${Math.round(s.age)} s siden)` : "")],
+        ["Kilde", (SRC[s.src ?? ""] ?? (s.src || "ukjent")) + sourceNote(s, live)],
         ["ICAO-hex", s.hex.toUpperCase()],
       ],
-      link: ["Se på adsb.lol", `https://adsb.lol/?icao=${s.hex}`],
+      link: live
+        ? ["Se på adsb.lol", `https://adsb.lol/?icao=${s.hex}`]
+        : ["Se sporet på adsb.lol", `https://adsb.lol/?icao=${s.hex}&showTrace=${new Date(tSec * 1000).toISOString().slice(0, 10)}`],
     });
   }
   return out;
 }
 
+function sourceNote(s: AcState, live: boolean): string {
+  if (s.extrapolated) return ` (beregnet fra måling ${Math.round(s.age)} s før)`;
+  if (!live && s.gap && s.gap > 0) return ` (historikk, interpolert mellom målinger ${Math.round(s.gap)} s fra hverandre)`;
+  return live ? "" : " (historikk)";
+}
+
 /** GeoJSON for kartet. */
-export function aircraftGeoJSON(tSec: number): GeoJSON.FeatureCollection {
+export function aircraftGeoJSON(tSec: number, live = true): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",
-    features: statesAt(tSec).map((s) => {
-      const i = info.get(s.hex) ?? {};
+    features: statesAt(tSec, live).map((s) => {
+      const i = infoFor(s.hex);
       return {
         type: "Feature",
         geometry: { type: "Point", coordinates: [s.lon, s.lat] },

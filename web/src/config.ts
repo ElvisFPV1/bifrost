@@ -18,3 +18,9 @@ export const ADSB_POLL_MS = 5000;
 export const CELESTRAK_URL = "https://celestrak.org/NORAD/elements/gp.php";
 export const TLE_GROUPS = ["visual", "stations", "starlink", "oneweb"];
 export const TLE_MAX_AGE_MS = 6 * 3600 * 1000;
+
+/**
+ * Hvor langt bakover tidslinjen viser fly (timer). Innsamleren (proxy/api/collect.js) lagrer 30 t i Upstash Redis.
+ * Historikken hentes fra `${ADSB_PROXY}/api/history`.
+ */
+export const HISTORY_HOURS = 24;

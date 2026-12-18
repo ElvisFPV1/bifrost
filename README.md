@@ -13,15 +13,15 @@ Et himmelkart for Norge og sokkelen. Velg hvor du står (eller en plattform offs
 - **«Hva er her?»** lister alt nær trådkorset.
 - **Kart** (Kartverket/OSM) med fly, synsretningen din og offshoreinnretninger. Under «Stå her» settes du 40 m over havet.
 - **Kompassmodus** på mobil, og **delingslenke** med sted, tid og retning.
-- **Tidslinje** for stjerner, planeter og satellitter. Fly vises foreløpig bare i sanntid.
+- **Tidslinje** for stjerner, planeter, satellitter og fly. Fly vises 24 timer bakover (krever innsamleren, se under).
 
 ## Oppbygning
 
 ```
 web/      Nettsiden (Vite + TypeScript, MapLibre, astronomy-engine, satellite.js) – publiseres til GitHub Pages
-proxy/    Vercel-funksjon som videresender ADS-B-kall (flykildene tillater ikke kall direkte fra nettleseren)
+proxy/    Vercel-funksjoner: ADS-B-proxy (api/point.js), innsamler (api/collect.js) og flyhistorikk (api/history.js)
 tools/    build_sky_data.py (stjernekatalog), fetch_installations.py (innretninger, kjøres i Actions)
-server/   Python-server med 24 timers flyhistorikk – for senere, brukes ikke av live-siden
+server/   Gammel Python-server med flyhistorikk – erstattet av proxy/api/collect.js, brukes ikke
 ```
 
 Nettsiden er helt statisk. Satellittbaner hentes direkte fra CelesTrak og mellomlagres i nettleseren i 6 timer. Innretningene hentes fra Sokkeldirektoratet når siden bygges, og deretter daglig.
@@ -32,6 +32,26 @@ Nettsiden er helt statisk. Satellittbaner hentes direkte fra CelesTrak og mellom
 - Adressen til proxyen settes i repo-variabelen `ADSB_PROXY_URL` (Settings → Secrets and variables → Actions → Variables), eller i `web/src/config.ts`.
 - Proxyen (`proxy/`) ligger på Vercel (prosjekt `bifrost-adsb`, rotmappe `proxy`) og oppdateres automatisk ved push. Adresse: https://bifrost-adsb.vercel.app. Tillatte nettsider står i `ALLOWED_ORIGINS` i `proxy/api/point.js`. Status for kildene: `/api/point?probe=1`.
 - Cloudflare Workers fungerer ikke som proxy: både adsb.lol og adsb.fi blokkerer Cloudflares servere.
+
+## Flyhistorikk (24 t)
+
+`proxy/api/collect.js` henter de 12 sirklene over Norge og sokkelen fra adsb.lol (reserve adsb.fi) og lagrer et kompakt øyeblikksbilde i Upstash Redis, én liste per time som slettes etter 30 t. `proxy/api/history.js` gir én time om gangen, filtrert rundt observatøren. Nettsiden interpolerer mellom bildene.
+
+Oppsett (én gang):
+
+1. **Upstash Redis:** lag en gratis database på upstash.com (region eu-central-1 eller eu-west-1). Eller koble Upstash via Vercel Marketplace (setter variablene selv).
+2. **Vercel → bifrost-adsb → Settings → Environment Variables:**
+   - `UPSTASH_REDIS_REST_URL` og `UPSTASH_REDIS_REST_TOKEN` (fra Upstash, «REST API»)
+   - `COLLECT_SECRET`: en lang tilfeldig streng
+   Redeploy etterpå.
+3. **cron-job.org:** ny jobb, URL `https://bifrost-adsb.vercel.app/api/collect`, hvert minutt, under «Advanced» legg til header `Authorization: Bearer <COLLECT_SECRET>`. Timeout 30 s.
+4. Sjekk `https://bifrost-adsb.vercel.app/api/history?status=1` etter noen minutter: `last.n` er antall fly i siste bilde, og `snapshots_per_hour` øker med ca. 60 per time.
+
+Uten Redis svarer `/api/history` med `not_configured`, og nettsiden viser fly bare i sanntid.
+
+Budsjett ved innsamling hvert minutt: ca. 5 Redis-kommandoer per kjøring (≈ 220 000/mnd av 500 000 gratis) og ca. 40 kB per bilde (≈ 70 MB for 30 t av 256 MB gratis). Ferdige timer mellomlagres i Vercels CDN i ett døgn.
+
+Tester for proxyen: `cd proxy && npm test`.
 
 ## Kjøre lokalt
 
