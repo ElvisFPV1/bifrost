@@ -87,8 +87,8 @@ export class MapView {
     m.addImage("plane-mil", planeIcon("#ffb347"));
     m.addImage("heli", planeIcon("#9fff9f"));
     m.addSource("view", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    m.addLayer({ id: "view-fill", type: "fill", source: "view", paint: { "fill-color": "#ff5a5a", "fill-opacity": 0.12 } });
-    m.addLayer({ id: "view-line", type: "line", source: "view", paint: { "line-color": "#ff5a5a", "line-width": 1.5, "line-opacity": 0.7 } });
+    m.addLayer({ id: "view-fill", type: "fill", source: "view", paint: { "fill-color": "#b08a2e", "fill-opacity": 0.12 } });
+    m.addLayer({ id: "view-line", type: "line", source: "view", paint: { "line-color": "#b08a2e", "line-width": 1.5, "line-opacity": 0.7 } });
 
     m.addSource("inst", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     m.addLayer({

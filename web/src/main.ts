@@ -3,6 +3,7 @@ import { computeSolarSystem, computeStars, loadCatalog } from "./astro";
 import type { StarField, SunInfo } from "./astro";
 import { acStatus, aircraftGeoJSON, aircraftObjects, ensureLive } from "./aircraft";
 import { ensureHistory, historyCovers, histStatus } from "./history";
+import { arActive, arPose, arState, arSupported, calibrate, resetCalibration, setFov, startAr, stopAr } from "./ar";
 import { compassActive, compassSupported, startCompass, stopCompass } from "./compass";
 import { compassName } from "./geo";
 import type { Observer } from "./geo";
@@ -70,6 +71,10 @@ function frame(nowPerf: number): void {
     const next = s.time + dtReal * 1000 * s.playSpeed;
     if (next >= Date.now()) store.set({ time: null, playSpeed: 0 }); // tatt igjen sanntid
     else store.s = { ...store.s, time: next }; // stille oppdatering, ingen lyttere per frame
+  }
+  if (arActive()) {
+    const pose = arPose(sky.canvas.clientWidth, sky.canvas.clientHeight);
+    if (pose) sky.setAr(pose);
   }
   const t = store.now();
   const date = new Date(t);
@@ -147,7 +152,9 @@ function selectObject(o: SkyObject | null): void {
 }
 
 function renderInfo(o: SkyObject): void {
-  $("info-title").textContent = o.name + (o.hidden ? " (skjult bak terreng)" : "");
+  $("info-title").textContent = o.name;
+  $("info").dataset.kind = o.kind;
+  $("info-kind").textContent = `${KIND_NAME[o.kind] ?? ""}, ${o.alt.toFixed(0)}° over horisonten i retning ${compassName(o.az)}${o.hidden ? ". Skjult bak terrenget" : ""}`;
   const tb = $("info-table");
   tb.replaceChildren(...o.info.map(([k, v]) => {
     const tr = document.createElement("tr");
@@ -183,17 +190,22 @@ $("btn-what").addEventListener("click", () => {
   ul.replaceChildren();
   if (!list.length) {
     const li = document.createElement("li");
-    li.textContent = "Ingen kjente objekter nær midten. Pek trådkorset mot det du så.";
+    li.className = "empty";
+    li.textContent = "Ingenting kjent nær trådkorset. Snu deg til trådkorset peker der du så lyset, og prøv igjen. Er det fortsatt tomt, kan det være et fly uten transponder, en drone eller noe på bakken.";
     ul.append(li);
   }
   for (const o of list.slice(0, 25)) {
     const li = document.createElement("li");
+    li.dataset.kind = o.kind;
+    const sw = document.createElement("span");
+    sw.className = "sw";
     const a = document.createElement("span");
+    a.className = "nm";
     a.textContent = o.name;
     const b = document.createElement("span");
     b.className = "k";
-    b.textContent = `${KIND_NAME[o.kind]} · ${o.alt.toFixed(0)}° over horisont${o.mag !== undefined ? ` · ${o.mag.toFixed(1)} mag` : ""}`;
-    li.append(a, b);
+    b.textContent = `${KIND_NAME[o.kind]}, ${o.alt.toFixed(0)}° opp${o.mag !== undefined ? `, lysstyrke ${o.mag.toFixed(1)}` : ""}`;
+    li.append(sw, a, b);
     li.addEventListener("click", () => selectObject(o));
     ul.append(li);
   }
@@ -258,7 +270,7 @@ function setView(v: "sky" | "map"): void {
   $("sky-wrap").hidden = v !== "sky";
   $("map-wrap").hidden = v !== "map";
   $("readout").hidden = v !== "sky";
-  $("btn-view").textContent = v === "sky" ? "Kart" : "Himmel";
+  $("btn-view").dataset.view = v;
   if (v === "map") {
     const s = store.get();
     if (!map) {
@@ -285,7 +297,8 @@ function setView(v: "sky" | "map"): void {
 }
 $("btn-view").addEventListener("click", () => setView(store.get().view === "sky" ? "map" : "sky"));
 
-$("btn-loc").addEventListener("click", () => {
+$("btn-loc").addEventListener("click", () => useMyLocation());
+function useMyLocation(): void {
   if (!navigator.geolocation) return;
   setStatusExtra("Henter posisjon …");
   navigator.geolocation.getCurrentPosition(
@@ -295,18 +308,130 @@ $("btn-loc").addEventListener("click", () => {
       refreshHorizon();
       $("hint").hidden = true;
     },
-    (e) => setStatusExtra(`Fikk ikke posisjon: ${e.message}`),
+    (e) => setStatusExtra(`Fikk ikke posisjonen (${e.message}). Velg hvor du står i kartet.`),
     { enableHighAccuracy: true, timeout: 15000 },
   );
-});
+}
 
 const compassBtn = $("btn-compass") as HTMLButtonElement;
 compassBtn.hidden = !compassSupported();
+$("compass-row").hidden = !compassSupported();
+$("btn-compass-alt").addEventListener("click", () => { $("layers").hidden = true; compassBtn.click(); });
 compassBtn.addEventListener("click", async () => {
-  if (compassActive()) { stopCompass(); compassBtn.classList.remove("on"); return; }
+  const alt = $("btn-compass-alt");
+  if (compassActive()) { stopCompass(); compassBtn.classList.remove("on"); alt.textContent = "Styr med kompasset, uten kamera"; return; }
   const ok = await startCompass((az, alt) => sky.setCamera({ ...sky.cam, az, alt }, true));
-  if (ok) compassBtn.classList.add("on"); else setStatusExtra("Fikk ikke tilgang til kompass/gyro");
+  if (ok) { compassBtn.classList.add("on"); alt.textContent = "Slå av kompasstyring"; }
+  else setStatusExtra("Fikk ikke tilgang til kompass og gyro. Tillat bevegelse og retning for nettsiden.");
 });
+
+// ---------- kameravisning ----------
+const arBtn = $("btn-ar");
+arBtn.hidden = !arSupported();
+let calibrating = false;
+
+function arMessage(text: string | null, actions = false): void {
+  $("ar-msg").hidden = !text;
+  $("ar-msg-text").textContent = text ?? "";
+  $("ar-msg-actions").hidden = !actions;
+}
+
+async function enterAr(): Promise<void> {
+  $("ar-offer").hidden = true;
+  $("hint").hidden = true;
+  try { localStorage.setItem("bifrost-ar-offer", "1"); } catch { /* privat modus */ }
+  // Kalles direkte fra trykket: startAr ber om kompass/gyro og kamera først, så posisjon.
+  const started = startAr($("sky-wrap"));
+  useMyLocation();
+  const res = await started;
+  if (!res.ok) { setStatusExtra(res.message ?? "Kameravisningen kunne ikke startes."); return; }
+  if (compassActive()) { stopCompass(); compassBtn.classList.remove("on"); }
+  setStatusExtra("");
+  setView("sky");
+  speedSel.value = "0";
+  store.set({ time: null, playSpeed: 0, selected: null });
+  ["info", "what", "layers"].forEach((id) => ($(id).hidden = true));
+  document.body.classList.add("ar");
+  $("ar-bar").hidden = false;
+  arMessage("Hold telefonen mot himmelen. Stemmer ikke merkene med det du ser, trykk Kalibrer.");
+  setTimeout(() => { if (!calibrating) arMessage(null); }, 6000);
+  forceRecompute();
+}
+
+function exitAr(): void {
+  stopAr();
+  calibrating = false;
+  $("ar-cal").classList.remove("on");
+  document.body.classList.remove("ar");
+  $("ar-bar").hidden = true;
+  arMessage(null);
+  const cam = { ...sky.cam, fov: Math.max(40, Math.min(120, sky.cam.fov)) };
+  sky.setAr(null);
+  sky.setCamera(cam, true);
+}
+
+arBtn.addEventListener("click", () => (arActive() ? exitAr() : void enterAr()));
+$("ar-offer-start").addEventListener("click", () => void enterAr());
+$("ar-offer-skip").addEventListener("click", () => {
+  $("ar-offer").hidden = true;
+  try { localStorage.setItem("bifrost-ar-offer", "1"); } catch { /* privat modus */ }
+});
+$("ar-exit").addEventListener("click", exitAr);
+$("ar-cal").addEventListener("click", () => {
+  calibrating = !calibrating;
+  $("ar-cal").classList.toggle("on", calibrating);
+  arMessage(calibrating ? "Trykk der du ser månen, en planet, en lys stjerne eller et fly i kamerabildet." : null, calibrating);
+});
+$("ar-cal-cancel").addEventListener("click", () => { calibrating = false; $("ar-cal").classList.remove("on"); arMessage(null); });
+$("ar-cal-reset").addEventListener("click", () => {
+  resetCalibration();
+  calibrating = false; $("ar-cal").classList.remove("on");
+  arMessage("Kalibreringen er nullstilt. Merkene følger nå bare kompasset.");
+  setTimeout(() => arMessage(null), 4000);
+});
+sky.onArPinch = (factor) => setFov(arState.fovLong / factor);
+sky.onArTap = (x, y) => {
+  if (!calibrating) return false;
+  const dir = sky.arDirAt(x, y);
+  if (!dir) return true;
+  // Kandidater: måne, planeter, lyse stjerner og fly. Nærmeste innen 25° vinner.
+  const cands: SkyObject[] = [...bodies.filter((b) => b.kind !== "sun" && (b.kind === "moon" || (b.mag ?? 9) < 2.5)), ...aircraft];
+  if (stars) {
+    const n = stars.pos.length / 4;
+    for (let i = 0; i < n; i++) if (stars.pos[i * 4 + 2] < 1.5 && stars.pos[i * 4 + 1] > 0) cands.push(stars.objects(i));
+  }
+  const D = Math.PI / 180;
+  const ang = (a: SkyObject) => Math.acos(Math.max(-1, Math.min(1,
+    Math.sin(a.alt * D) * Math.sin(dir.alt * D) + Math.cos(a.alt * D) * Math.cos(dir.alt * D) * Math.cos((a.az - dir.az) * D)))) / D;
+  let best: SkyObject | null = null, bestA = 25;
+  for (const o of cands) { if (o.alt < -1) continue; const a = ang(o); if (a < bestA) { bestA = a; best = o; } }
+  if (!best) {
+    arMessage("Fant ingen måne, planet, lys stjerne eller fly nær der du trykket. Prøv igjen.", true);
+    return true;
+  }
+  const err = calibrate(best.az, dir.az);
+  calibrating = false;
+  $("ar-cal").classList.remove("on");
+  arMessage(`Rettet inn mot ${best.name} (${err > 0 ? "+" : ""}${err.toFixed(0)}°). Gjenta med et annet objekt om merkene fortsatt bommer.`);
+  setTimeout(() => { if (!calibrating) arMessage(null); }, 5000);
+  return true;
+};
+if (arSupported()) {
+  let asked = false;
+  try { asked = localStorage.getItem("bifrost-ar-offer") === "1"; } catch { /* privat modus */ }
+  if (!asked) { $("ar-offer").hidden = false; $("hint").hidden = true; }
+}
+
+// ---------- nattsyn ----------
+const nightBtn = $("btn-night");
+function setNight(on: boolean): void {
+  document.body.classList.toggle("night", on);
+  nightBtn.classList.toggle("on", on);
+  nightBtn.setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("bifrost-night", on ? "1" : "0"); } catch { /* privat modus */ }
+}
+nightBtn.addEventListener("click", () => setNight(!document.body.classList.contains("night")));
+try { if (localStorage.getItem("bifrost-night") === "1") setNight(true); } catch { /* privat modus */ }
 
 // ---------- tid ----------
 const slider = $("t-slider") as HTMLInputElement;
@@ -343,7 +468,10 @@ function toLocalInput(ms: number): string {
 function updateTimeUi(force = false): void {
   const s = store.get();
   const t = store.now();
-  $("t-live").classList.toggle("on", s.time === null);
+  const past = s.time !== null;
+  $("t-live").classList.toggle("on", !past);
+  $("t-live").querySelector(".t-live-label")!.textContent = past ? "Gå til nå" : "Sanntid";
+  document.querySelector(".timebar")!.classList.toggle("past", past);
   if (document.activeElement !== slider || force) slider.value = String(Math.round((t - Date.now()) / 1000));
   if (document.activeElement !== tInput || force) tInput.value = toLocalInput(t);
   if (s.playSpeed === 0 && speedSel.value !== "0") speedSel.value = "0";
@@ -353,34 +481,52 @@ function updateTimeUi(force = false): void {
 let statusExtra = "";
 function setStatusExtra(s: string): void { statusExtra = s; updateStatus(); }
 
+function legendItem(cls: string, main: string, sub = ""): HTMLElement {
+  const sp = document.createElement("span");
+  sp.className = `k ${cls}`;
+  sp.append(document.createElement("i"), document.createTextNode(main));
+  if (sub) { const e = document.createElement("span"); e.className = "sub"; e.textContent = sub; sp.append(e); }
+  return sp;
+}
+
+function sunText(alt: number): string {
+  if (alt > 0) return `Sola er ${alt.toFixed(0)}° over horisonten`;
+  if (alt > -6) return "Skumring";
+  if (alt > -12) return "Nautisk skumring";
+  if (alt > -18) return "Astronomisk skumring";
+  return "Mørkt";
+}
+
 function updateStatus(): void {
   const s = store.get();
-  const parts: string[] = [];
+  const legend = document.createElement("div");
+  legend.className = "legend";
   const errs: string[] = [];
   if (s.layers.aircraft) {
     if (s.time === null) {
-      parts.push(`Fly: ${aircraft.length}`);
+      legend.append(legendItem("ac", `${aircraft.length} fly`));
       if (acStatus.error) errs.push(acStatus.error);
-    } else if (s.time > Date.now()) parts.push("Fly: ikke for tid fram i tid");
-    else if (!historyCovers(s.time)) parts.push(`Fly: historikk finnes bare for siste ${HISTORY_HOURS} t`);
-    else if (histStatus.state === "not_configured") parts.push("Fly: historikk er ikke satt opp ennå (bare sanntid)");
-    else if (histStatus.state === "loading" && !histStatus.snaps) parts.push("Fly: henter historikk …");
+    } else if (s.time > Date.now()) legend.append(legendItem("ac", "Fly", "vises ikke fram i tid"));
+    else if (!historyCovers(s.time)) legend.append(legendItem("ac", "Fly", `bare de siste ${HISTORY_HOURS} timene`));
+    else if (histStatus.state === "not_configured") legend.append(legendItem("ac", "Fly", "bare i sanntid, historikk er ikke satt opp"));
+    else if (histStatus.state === "loading" && !histStatus.snaps) legend.append(legendItem("ac", "Fly", "henter historikk …"));
     else if (histStatus.state === "error") errs.push(histStatus.error);
-    else if (!histStatus.snaps) parts.push("Fly: ingen lagrede flydata for dette tidspunktet");
-    else parts.push(`Fly: ${aircraft.length} (historikk)`);
+    else if (!histStatus.snaps) legend.append(legendItem("ac", "Fly", "ingen lagrede data for dette tidspunktet"));
+    else legend.append(legendItem("ac", `${aircraft.length} fly`, "fra historikken"));
   }
   if (s.layers.satellites) {
-    parts.push(`Satellitter: ${sats.length}${s.layers.satAll ? "" : " synlige"}`);
+    legend.append(legendItem("sat", `${sats.length} satellitter`, s.layers.satAll ? "" : "synlige"));
     if (satStatus.error) errs.push(satStatus.error);
   }
-  parts.push(`Sol ${sun.alt.toFixed(0)}°`);
+  legend.append(legendItem("sun", sunText(sun.alt)));
+  if (arActive() && arState.error) errs.push(arState.error);
   const el = $("status");
-  el.replaceChildren(document.createTextNode(parts.join(" · ")));
+  el.replaceChildren(legend);
   for (const e of [...errs, statusExtra].filter(Boolean)) {
-    const sp = document.createElement("span");
-    sp.className = "err";
-    sp.textContent = ` · ${e}`;
-    el.append(sp);
+    const d = document.createElement("div");
+    d.className = "err";
+    d.textContent = e;
+    el.append(d);
   }
 }
 
@@ -388,15 +534,23 @@ function updateReadout(): void {
   const c = sky.cam;
   const s = store.get();
   const t = new Date(store.now());
-  const when = s.time === null ? "Sanntid" : t.toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "medium" });
-  $("readout").textContent = `${compassName(c.az)} ${c.az.toFixed(0)}° · ${c.alt.toFixed(0)}° opp · ${when}`;
+  const el = $("readout");
+  const hdg = document.createElement("span"); hdg.className = "hdg"; hdg.textContent = `${compassName(c.az)} ${c.az.toFixed(0)}°`;
+  const elv = document.createElement("span"); elv.className = "el"; elv.textContent = `${c.alt.toFixed(0)}° opp`;
+  const when = document.createElement("span"); when.className = "when";
+  when.textContent = s.time === null ? "nå" : t.toLocaleString("nb-NO", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  el.replaceChildren(hdg, elv, when);
+  el.classList.toggle("past", s.time !== null);
 }
 
 function updateLocLabel(): void {
   const s = store.get();
   const ns = s.lat >= 0 ? "N" : "S", ew = s.lon >= 0 ? "Ø" : "V";
-  const g = s.groundElev !== null ? ` · bakke ${Math.round(s.groundElev)} m` : "";
-  $("loc-label").textContent = `${Math.abs(s.lat).toFixed(3)}° ${ns}, ${Math.abs(s.lon).toFixed(3)}° ${ew}${g} · øye ${s.eyeHeight} m`;
+  const nf = (v: number, d: number) => v.toLocaleString("nb-NO", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pos = document.createElement("b");
+  pos.textContent = `${nf(Math.abs(s.lat), 3)}° ${ns} ${nf(Math.abs(s.lon), 3)}° ${ew}`;
+  const g = s.groundElev !== null ? `, bakken ${Math.round(s.groundElev)} moh.` : "";
+  $("loc-label").replaceChildren(pos, document.createTextNode(`${g}, øyne ${nf(s.eyeHeight, s.eyeHeight % 1 ? 1 : 0)} m over`));
 }
 
 store.on((s, changed) => {

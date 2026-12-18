@@ -10,9 +10,11 @@ Et himmelkart for Norge og sokkelen. Velg hvor du står (eller en plattform offs
 - **Satellitter** fra CelesTrak (ISS, Starlink, OneWeb og de mest lyssterke). Bare de som faktisk kan sees vises: solbelyst mens det er mørkt der du står.
 - **Stjerner, stjernebilder, sola, månen og planetene**, med realistisk lysstyrke i skumring og dagslys.
 - **Terreng-horisont:** fjell skjuler himmelen.
-- **«Hva er her?»** lister alt nær trådkorset.
+- **«Hva ser jeg?»** lister alt nær trådkorset.
 - **Kart** (Kartverket/OSM) med fly, synsretningen din og offshoreinnretninger. Under «Stå her» settes du 40 m over havet.
-- **Kompassmodus** på mobil, og **delingslenke** med sted, tid og retning.
+- **Kameravisning** på mobil: pek telefonen mot lyset, så legges fly, satellitter, planeter og de lyseste stjernene oppå kamerabildet. Bruker kamera, kompass/gyro og posisjon (siden spør ved første besøk). **Kalibrer** retter opp kompassfeil: trykk på månen, en planet, en lys stjerne eller et fly i bildet. Knip for å tilpasse synsvinkelen til kameraet. Kalibrering og synsvinkel huskes på telefonen.
+- **Nattsyn:** rød skjerm som bevarer mørkesynet når du står ute.
+- **Kompassmodus** uten kamera, og **delingslenke** med sted, tid og retning.
 - **Tidslinje** for stjerner, planeter, satellitter og fly. Fly vises 24 timer bakover (krever innsamleren, se under).
 
 ## Oppbygning
@@ -32,6 +34,14 @@ Nettsiden er helt statisk. Satellittbaner hentes direkte fra CelesTrak og mellom
 - Adressen til proxyen settes i repo-variabelen `ADSB_PROXY_URL` (Settings → Secrets and variables → Actions → Variables), eller i `web/src/config.ts`.
 - Proxyen (`proxy/`) ligger på Vercel (prosjekt `bifrost-adsb`, rotmappe `proxy`) og oppdateres automatisk ved push. Adresse: https://bifrost-adsb.vercel.app. Tillatte nettsider står i `ALLOWED_ORIGINS` i `proxy/api/point.js`. Status for kildene: `/api/point?probe=1`.
 - Cloudflare Workers fungerer ikke som proxy: både adsb.lol og adsb.fi blokkerer Cloudflares servere.
+
+## Kameravisning – teknisk
+
+`web/src/ar.ts` leser `deviceorientationabsolute` (Android) eller `deviceorientation` med `webkitCompassHeading` (iPhone), bygger kameraets akser i øst/nord/opp og tar hensyn til om telefonen står eller ligger. `SkyView` tegner da med rett linjeprojeksjon (som et kamera) og gjennomsiktig bakgrunn oppå `<video>`. Kompasset i telefoner bommer ofte med 5–20°, derfor kalibreringen. Krever HTTPS (GitHub Pages har det). Testet med simulert kamera og simulert orientering i Chrome, ikke ennå på ekte iPhone og Android.
+
+## Design
+
+Logo: «Den skjelvende veien» (Bifröst betyr trolig den skjelvende veien): en dirrende bue i messing som ender i en stjerne, i `web/public/logo.svg` og `icon.svg`. Skrift: Archivo (variabel bredde, `@fontsource-variable/archivo`). Farger: nattblå `#0e1624`, papir `#ece6d6`, messing `#c9a24a` som eneste aksent. Gult for fly og lyseblått for satellitter går igjen i tegnforklaringen. Tilstanden «ser på fortiden» vises i messing.
 
 ## Flyhistorikk (24 t)
 

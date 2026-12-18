@@ -4,6 +4,7 @@ import type { StarField, SunInfo } from "./astro";
 import { limitingMag, skyBrightness } from "./astro";
 import type { Camera, Layers, SkyObject } from "./state";
 import type { Horizon } from "./terrain";
+import type { ArPose } from "./ar";
 import { horizonAlt } from "./terrain";
 
 export interface SkyData {
@@ -44,6 +45,12 @@ export class SkyView {
   onCamera: (c: Camera) => void = () => {};
   onSelect: (o: SkyObject | null) => void = () => {};
   private dirty = true;
+  /** Kameravisning: kameraets akser og brennvidde. null = vanlig himmelkart. */
+  ar: ArPose | null = null;
+  /** Kniping i kameravisning (faktor > 1 = zoom inn). */
+  onArPinch: (factor: number) => void = () => {};
+  /** Trykk i kameravisning før vanlig valg. Returner true for å stoppe valget (brukes til kalibrering). */
+  onArTap: ((x: number, y: number) => boolean) | null = null;
 
   constructor(parent: HTMLElement, cam: Camera) {
     this.canvas = document.createElement("canvas");
@@ -77,7 +84,34 @@ export class SkyView {
   }
 
   // ---------- projeksjon ----------
+  /** Setter kameravisning (eller null for vanlig visning). Kameraets retning speiles i cam. */
+  setAr(p: ArPose | null): void {
+    this.ar = p;
+    if (p) {
+      const [x, y, z] = p.f;
+      let az = Math.atan2(x, y) / DEG; if (az < 0) az += 360;
+      const alt = Math.asin(Math.max(-1, Math.min(1, z))) / DEG;
+      this.cam = { az, alt, fov: (2 * Math.atan(this.w / 2 / p.focal)) / DEG };
+    }
+    this.dirty = true;
+  }
+
+  /** Retningen (asimut, høyde) til et punkt på skjermen i kameravisning. */
+  arDirAt(x: number, y: number): { az: number; alt: number } | null {
+    const p = this.ar;
+    if (!p) return null;
+    const a = (x - this.w / 2) / p.focal, b = (this.h / 2 - y) / p.focal;
+    const v: V3 = [p.f[0] + p.r[0] * a + p.u[0] * b, p.f[1] + p.r[1] * a + p.u[1] * b, p.f[2] + p.r[2] * a + p.u[2] * b];
+    const l = Math.hypot(v[0], v[1], v[2]);
+    let az = Math.atan2(v[0], v[1]) / DEG; if (az < 0) az += 360;
+    return { az, alt: Math.asin(v[2] / l) / DEG };
+  }
+
   private setupBasis(): void {
+    if (this.ar) {
+      this.f = this.ar.f; this.r = this.ar.r; this.u = this.ar.u; this.scale = this.ar.focal;
+      return;
+    }
     const { az, alt, fov } = this.cam;
     const sa = Math.sin(az * DEG), ca = Math.cos(az * DEG), se = Math.sin(alt * DEG), ce = Math.cos(alt * DEG);
     this.f = [sa * ce, ca * ce, se];
@@ -88,9 +122,14 @@ export class SkyView {
 
   projectVec(d: V3): [number, number] | null {
     const z = d[0] * this.f[0] + d[1] * this.f[1] + d[2] * this.f[2];
-    if (z < -0.35) return null;
-    const x = d[0] * this.r[0] + d[1] * this.r[1];
+    const x = d[0] * this.r[0] + d[1] * this.r[1] + d[2] * this.r[2];
     const y = d[0] * this.u[0] + d[1] * this.u[1] + d[2] * this.u[2];
+    if (this.ar) {
+      // Rett linjeprojeksjon, som et kamera
+      if (z < 0.05) return null;
+      return [this.w / 2 + (x / z) * this.scale, this.h / 2 - (y / z) * this.scale];
+    }
+    if (z < -0.35) return null;
     const k = 2 / (1 + z);
     return [this.w / 2 + x * k * this.scale, this.h / 2 - y * k * this.scale];
   }
@@ -109,6 +148,8 @@ export class SkyView {
     this.dirty = false;
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    // Smal variant av Archivo gir plass til flere navn på himmelen (Chrome/Safari).
+    (ctx as CanvasRenderingContext2D & { fontStretch?: string }).fontStretch = "semi-condensed";
     this.setupBasis();
     this.hits = [];
     this.starHits = [];
@@ -116,10 +157,13 @@ export class SkyView {
     const L = this.layers;
     const sunAlt = d?.sun.alt ?? -30;
     const bright = L.realisticSky ? skyBrightness(sunAlt) : Math.min(0.15, skyBrightness(sunAlt));
-    this.drawSky(bright);
-    if (L.grid) this.drawGrid(bright);
-    const limMag = L.realisticSky ? limitingMag(sunAlt) : 6;
-    if (d?.stars && L.constellations) this.drawConstellations(d.stars, bright);
+    const ar = !!this.ar;
+    if (ar) ctx.clearRect(0, 0, this.w, this.h);
+    else this.drawSky(bright);
+    if (L.grid && !ar) this.drawGrid(bright);
+    // I kameravisning: bare stjernene man ser med øynene i en by, så bildet ikke drukner
+    const limMag = ar ? Math.min(L.realisticSky ? limitingMag(sunAlt) : 6, 2.6) : L.realisticSky ? limitingMag(sunAlt) : 6;
+    if (d?.stars && L.constellations && !ar) this.drawConstellations(d.stars, bright);
     if (d?.stars && L.stars) this.drawStars(d.stars, limMag);
     const hz = (az: number) => horizonAlt(L.terrain ? d?.horizon ?? null : null, az, d?.eyeHeight ?? 1.7);
     const all: SkyObject[] = [];
@@ -128,7 +172,7 @@ export class SkyView {
     if (d && L.aircraft) all.push(...d.aircraft);
     for (const o of all) o.hidden = o.alt < hz(o.az);
     for (const o of all) if (!o.hidden) this.drawObject(o, limMag);
-    this.drawGround(hz, bright);
+    this.drawGround(hz, ar ? 0.1 : bright, !ar);
     for (const o of all) if (o.hidden && (o.kind === "aircraft" || o.kind === "sat") && o.alt > -12) this.drawObject(o, limMag, true);
     this.drawCardinals(hz, bright);
     this.drawReticle();
@@ -178,7 +222,7 @@ export class SkyView {
     }
     ctx.stroke();
     ctx.fillStyle = "rgba(160,190,255,0.5)";
-    ctx.font = "10px system-ui, sans-serif";
+    ctx.font = "10px \"Archivo Variable\", system-ui, sans-serif";
     for (let alt = 15; alt < 90; alt += 15) {
       const p = this.project(this.cam.az, alt);
       if (this.onScreen(p, 0)) ctx.fillText(`${alt}°`, p[0] + 3, p[1] - 2);
@@ -196,7 +240,7 @@ export class SkyView {
     ctx.stroke();
     if (this.layers.labels && this.cam.fov < 130) {
       ctx.fillStyle = `rgba(130,170,240,${a * 1.6})`;
-      ctx.font = "11px system-ui, sans-serif";
+      ctx.font = "11px \"Archivo Variable\", system-ui, sans-serif";
       ctx.textAlign = "center";
       for (const l of s.conLabels) {
         if (l.alt < 3) continue;
@@ -241,12 +285,12 @@ export class SkyView {
     ctx.globalAlpha = 1;
     if (this.layers.labels) {
       ctx.fillStyle = "rgba(220,230,255,0.75)";
-      ctx.font = "11px system-ui, sans-serif";
+      ctx.font = "11px \"Archivo Variable\", system-ui, sans-serif";
       for (const i of labelled) {
         const o = s.objects(i);
         if (o.name.startsWith("HIP")) continue;
         const p = this.project(o.az, o.alt)!;
-        ctx.fillText(o.name, p[0] + 6, p[1] + 4);
+        this.label(o.name, p[0] + 6, p[1] + 4);
       }
     }
   }
@@ -290,19 +334,39 @@ export class SkyView {
       this.drawPlane(o, p);
       r = 9; prio = 6;
     }
-    const showLabel = this.layers.labels && !!o.label && (!ghost || this.cam.fov < 50);
+    if (this.ar && !ghost && o.kind !== "sun") {
+      // Tydelig ring rundt objektet, så det er lett å se hvilket lys i bildet det gjelder
+      const col = o.kind === "aircraft" ? "#ffd75e" : o.kind === "sat" ? "#aef0ff" : "#ece6d6";
+      ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,0.55)";
+      ctx.beginPath(); ctx.arc(p[0], p[1], r + 11, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = col;
+      ctx.beginPath(); ctx.arc(p[0], p[1], r + 11, 0, Math.PI * 2); ctx.stroke();
+      r += 11;
+    }
+    const showLabel = (this.layers.labels || !!this.ar) && !!o.label && (!ghost || this.cam.fov < 50);
     if (showLabel || sel) {
-      ctx.font = sel ? "bold 12px system-ui, sans-serif" : "11px system-ui, sans-serif";
+      const big = this.ar ? 14 : sel ? 12 : 11;
+      ctx.font = `${sel || this.ar ? "600 " : ""}${big}px "Archivo Variable", system-ui, sans-serif`;
       ctx.fillStyle = o.kind === "aircraft" ? "#ffe7a0" : o.kind === "sat" ? "#bff3ff" : "#ffffff";
       const text = (o.label ?? o.name) + (ghost ? " (bak terreng)" : "");
-      ctx.fillText(text, p[0] + r + 5, p[1] + 4);
+      this.label(text, p[0] + r + 5, p[1] + 4);
     }
     if (sel) {
-      ctx.strokeStyle = "#ff5a5a"; ctx.lineWidth = 2;
+      ctx.strokeStyle = "#c9a24a"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(p[0], p[1], r + 8, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.globalAlpha = 1;
     this.hits.push({ x: p[0], y: p[1], r: Math.max(r, 6), prio, obj: o });
+  }
+
+  /** Tekst; i kameravisning med mørk kant så den kan leses mot kamerabildet. */
+  private label(text: string, x: number, y: number): void {
+    const ctx = this.ctx;
+    if (this.ar) {
+      ctx.lineWidth = 3.5; ctx.strokeStyle = "rgba(0,0,0,0.75)"; ctx.lineJoin = "round";
+      ctx.strokeText(text, x, y);
+    }
+    ctx.fillText(text, x, y);
   }
 
   private drawTrail(o: SkyObject, color: string): void {
@@ -361,8 +425,18 @@ export class SkyView {
     ctx.restore();
   }
 
-  private drawGround(hz: (az: number) => number, bright: number): void {
+  private drawGround(hz: (az: number) => number, bright: number, fill = true): void {
     const ctx = this.ctx;
+    if (!fill) {
+      // Kameravisning: bare horisontlinjen (med fjell), så den kan sammenlignes med bildet
+      ctx.strokeStyle = "rgba(236,230,214,0.7)"; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      const line: [number, number][] = [];
+      for (let az = 0; az <= 360; az += 1) line.push([az, hz(az)]);
+      this.polyline(line);
+      ctx.stroke(); ctx.setLineDash([]);
+      return;
+    }
     const col = bright > 0.5 ? "rgb(52,64,52)" : mix([10, 14, 12], [52, 64, 52], bright / 0.5);
     ctx.fillStyle = col;
     ctx.strokeStyle = bright > 0.3 ? "rgba(20,30,20,0.9)" : "rgba(90,120,100,0.6)";
@@ -406,16 +480,16 @@ export class SkyView {
     for (let az = 0; az < 360; az += 45) {
       const p = this.project(az, hz(az) - 2.5);
       if (!this.onScreen(p, 0)) continue;
-      ctx.font = az % 90 === 0 ? "bold 15px system-ui, sans-serif" : "12px system-ui, sans-serif";
+      ctx.font = az % 90 === 0 ? "bold 15px \"Archivo Variable\", system-ui, sans-serif" : "12px \"Archivo Variable\", system-ui, sans-serif";
       ctx.fillStyle = az === 0 ? "#ff7b7b" : bright > 0.5 ? "#f0f0f0" : "#b9d3c4";
-      ctx.fillText(compassName(az), p[0], p[1] + 6);
+      this.label(compassName(az), p[0], p[1] + 6);
     }
-    ctx.font = "10px system-ui, sans-serif";
+    ctx.font = "10px \"Archivo Variable\", system-ui, sans-serif";
     ctx.fillStyle = "rgba(200,220,210,0.6)";
     for (let az = 15; az < 360; az += 15) {
       if (az % 45 === 0) continue;
       const p = this.project(az, hz(az) - 2);
-      if (this.onScreen(p, 0)) ctx.fillText(`${az}°`, p[0], p[1] + 4);
+      if (this.onScreen(p, 0)) this.label(`${az}°`, p[0], p[1] + 4);
     }
     ctx.textAlign = "left";
   }
@@ -453,12 +527,14 @@ export class SkyView {
       if (pointers.size === 2 && pinch) {
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        this.setCamera({ ...this.cam, fov: pinch.fov * (pinch.d / Math.max(d, 1)) }, true);
+        if (this.ar) { this.onArPinch(d / Math.max(pinch.d, 1)); pinch.d = d; }
+        else this.setCamera({ ...this.cam, fov: pinch.fov * (pinch.d / Math.max(d, 1)) }, true);
         if (start) start.moved = true;
         return;
       }
       const dx = cur.x - prev.x, dy = cur.y - prev.y;
       if (start && Math.hypot(cur.x - start.x, cur.y - start.y) > 6) start.moved = true;
+      if (this.ar) return; // telefonen styrer retningen
       const degPerPx = this.cam.fov / this.w;
       this.setCamera({ ...this.cam, az: this.cam.az - dx * degPerPx, alt: this.cam.alt + dy * degPerPx }, true);
     });
@@ -467,7 +543,8 @@ export class SkyView {
       if (pointers.size < 2) pinch = null;
       if (pointers.size === 0 && start && !start.moved && performance.now() - start.t < 600) {
         const rect = c.getBoundingClientRect();
-        this.tap(e.clientX - rect.left, e.clientY - rect.top);
+        const x = e.clientX - rect.left, y = e.clientY - rect.top;
+        if (!(this.ar && this.onArTap?.(x, y))) this.tap(x, y);
       }
       if (pointers.size === 0) start = null;
     };
@@ -475,6 +552,7 @@ export class SkyView {
     c.addEventListener("pointercancel", end);
     c.addEventListener("wheel", (e) => {
       e.preventDefault();
+      if (this.ar) return;
       this.setCamera({ ...this.cam, fov: this.cam.fov * Math.exp(e.deltaY * 0.001) }, true);
     }, { passive: false });
   }
