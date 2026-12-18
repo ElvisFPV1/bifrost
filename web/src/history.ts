@@ -1,4 +1,4 @@
-// Flyhistorikk (opptil 24–30 t bakover) fra proxyens /api/history, lagret av innsamleren (proxy/api/collect.js).
+// Flyhistorikk (opptil 7 døgn bakover) fra proxyens /api/history, lagret av innsamleren (proxy/api/collect.js).
 // Henter én time om gangen rundt valgt tidspunkt og interpolerer mellom øyeblikksbildene (normalt hvert minutt).
 import { ADSB_PROXY, HISTORY_HOURS } from "./config";
 

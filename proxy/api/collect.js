@@ -1,4 +1,4 @@
-// Innsamler for 24 t flyhistorikk (Vercel-funksjon).
+// Innsamler for 7 døgn flyhistorikk (Vercel-funksjon).
 // Kalles hvert minutt av cron-job.org: GET /api/collect med header "Authorization: Bearer <COLLECT_SECRET>"
 // (eller ?key=<COLLECT_SECRET>). Henter de 12 sirklene fra adsb.lol (reserve adsb.fi) og lagrer
 // ett kompakt øyeblikksbilde i Upstash Redis. Se lib/history.js for lagringsformatet.

@@ -15,7 +15,7 @@ Et himmelkart for Norge og sokkelen. Velg hvor du står (eller en plattform offs
 - **Kameravisning** på mobil: pek telefonen mot lyset, så legges fly, satellitter, planeter og de lyseste stjernene oppå kamerabildet. Bruker kamera, kompass/gyro og posisjon (siden spør ved første besøk). **Kalibrer** retter opp kompassfeil: trykk på månen, en planet, en lys stjerne eller et fly i bildet. Knip for å tilpasse synsvinkelen til kameraet. Kalibrering og synsvinkel huskes på telefonen.
 - **Nattsyn:** rød skjerm som bevarer mørkesynet når du står ute.
 - **Kompassmodus** uten kamera, og **delingslenke** med sted, tid og retning.
-- **Tidslinje** for stjerner, planeter, satellitter og fly. Fly vises 24 timer bakover (krever innsamleren, se under).
+- **Tidslinje** for stjerner, planeter, satellitter og fly. Fly vises 7 døgn bakover (krever innsamleren, se under). Velg «24 t» eller «7 døgn» ved tidslinjen.
 
 ## Oppbygning
 
@@ -43,9 +43,9 @@ Nettsiden er helt statisk. Satellittbaner hentes direkte fra CelesTrak og mellom
 
 Logo: «Den skjelvende veien» (Bifröst betyr trolig den skjelvende veien): en dirrende bue i messing som ender i en stjerne, i `web/public/logo.svg` og `icon.svg`. Skrift: Archivo (variabel bredde, `@fontsource-variable/archivo`). Farger: nattblå `#0e1624`, papir `#ece6d6`, messing `#c9a24a` som eneste aksent. Gult for fly og lyseblått for satellitter går igjen i tegnforklaringen. Tilstanden «ser på fortiden» vises i messing.
 
-## Flyhistorikk (24 t)
+## Flyhistorikk (7 døgn)
 
-`proxy/api/collect.js` henter de 12 sirklene over Norge og sokkelen fra adsb.lol (reserve adsb.fi) og lagrer et kompakt øyeblikksbilde i Upstash Redis, én liste per time som slettes etter 30 t. `proxy/api/history.js` gir én time om gangen, filtrert rundt observatøren. Nettsiden interpolerer mellom bildene.
+`proxy/api/collect.js` henter de 12 sirklene over Norge og sokkelen fra adsb.lol (reserve adsb.fi) og lagrer et kompakt øyeblikksbilde i Upstash Redis, én liste per time som slettes etter 7 døgn + 6 t. `proxy/api/history.js` gir én time om gangen, filtrert rundt observatøren. Nettsiden interpolerer mellom bildene.
 
 Oppsett (én gang):
 
@@ -59,7 +59,7 @@ Oppsett (én gang):
 
 Uten Redis svarer `/api/history` med `not_configured`, og nettsiden viser fly bare i sanntid.
 
-Budsjett ved innsamling hvert minutt: ca. 5 Redis-kommandoer per kjøring (≈ 220 000/mnd av 500 000 gratis) og ca. 40 kB per bilde (≈ 70 MB for 30 t av 256 MB gratis). Ferdige timer mellomlagres i Vercels CDN i ett døgn.
+Budsjett ved innsamling hvert minutt: ca. 5 Redis-kommandoer per kjøring (≈ 220 000/mnd av 500 000 gratis) og ca. 6–15 kB per bilde (målt 18.12.2026: ca. 6 kB ved 140 fly), altså ca. 60–150 MB for 7 døgn av 250 MB gratis. Følg med på «Storage» i Upstash; blir det trangt, sett ned `HISTORY_HOURS` i `proxy/lib/history.js` og `web/src/config.ts`. Ferdige timer mellomlagres i Vercels CDN i ett døgn.
 
 Tester for proxyen: `cd proxy && npm test`.
 

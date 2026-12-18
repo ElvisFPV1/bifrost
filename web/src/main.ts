@@ -99,7 +99,7 @@ function frame(nowPerf: number): void {
     }
   }
   if (s.layers.aircraft) {
-    // Sanntid fra proxyen, eller historikk (siste 24 t) når tidslinjen er flyttet bakover
+    // Sanntid fra proxyen, eller historikk (siste 7 døgn) når tidslinjen er flyttet bakover
     const tSec = t / 1000;
     const hist = !live && historyCovers(t, realNow);
     if (live) ensureLive(obs.lat, obs.lon);
@@ -437,9 +437,35 @@ try { if (localStorage.getItem("bifrost-night") === "1") setNight(true); } catch
 const slider = $("t-slider") as HTMLInputElement;
 const tInput = $("t-input") as HTMLInputElement;
 const speedSel = $("t-speed") as HTMLSelectElement;
+const rangeSel = $("t-range") as HTMLSelectElement;
+const FUTURE_S = 12 * 3600;
+
+/** Setter tidslinjens lengde bakover (1 eller 7 døgn) og tegner skalaen på nytt. */
+function setRange(days: number): void {
+  const back = days * 86400;
+  const total = back + FUTURE_S;
+  slider.min = String(-back);
+  slider.step = days > 1 ? "60" : "10";
+  slider.setAttribute("aria-label", `Tidspunkt, fra ${days > 1 ? `${days} døgn` : "24 timer"} siden til 12 timer fram`);
+  rangeSel.value = String(days);
+  const marks: [number, string, boolean][] = days > 1
+    ? [...Array.from({ length: days }, (_, i): [number, string, boolean] => [-(days - i) * 86400, i === 0 ? `−${days} d` : `−${days - i}`, false]), [0, "nå", true]]
+    : [[-86400, "−24 t", false], [-64800, "−18", false], [-43200, "−12", false], [-21600, "−6", false], [0, "nå", true], [21600, "+6", false], [43200, "+12 t", false]];
+  const ticks = document.querySelector(".ticks")!;
+  ticks.replaceChildren(...marks.map(([s, label, now]) => {
+    const sp = document.createElement("span");
+    sp.style.setProperty("--p", String((s + back) / total));
+    if (now) sp.className = "now";
+    sp.textContent = label;
+    return sp;
+  }));
+}
+rangeSel.addEventListener("change", () => { setRange(Number(rangeSel.value)); updateTimeUi(true); });
+setRange(1);
 
 function setTime(ms: number | null): void {
   if (ms !== null && Math.abs(ms - Date.now()) < 3000) ms = null;
+  if (ms !== null && ms < Date.now() - 86400e3 && rangeSel.value === "1") setRange(7);
   store.set({ time: ms, playSpeed: ms === null ? 0 : store.get().playSpeed });
   forceRecompute();
   updateTimeUi(true);
@@ -507,7 +533,7 @@ function updateStatus(): void {
       legend.append(legendItem("ac", `${aircraft.length} fly`));
       if (acStatus.error) errs.push(acStatus.error);
     } else if (s.time > Date.now()) legend.append(legendItem("ac", "Fly", "vises ikke fram i tid"));
-    else if (!historyCovers(s.time)) legend.append(legendItem("ac", "Fly", `bare de siste ${HISTORY_HOURS} timene`));
+    else if (!historyCovers(s.time)) legend.append(legendItem("ac", "Fly", `bare de siste ${HISTORY_HOURS / 24} døgnene`));
     else if (histStatus.state === "not_configured") legend.append(legendItem("ac", "Fly", "bare i sanntid, historikk er ikke satt opp"));
     else if (histStatus.state === "loading" && !histStatus.snaps) legend.append(legendItem("ac", "Fly", "henter historikk …"));
     else if (histStatus.state === "error") errs.push(histStatus.error);

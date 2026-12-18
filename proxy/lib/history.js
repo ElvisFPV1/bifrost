@@ -9,8 +9,9 @@
 //   lock:collect  hindrer doble kjøringer (cron som fyrer to ganger)
 // Alle timenøkler utløper etter HISTORY_TTL_S.
 
-export const HISTORY_TTL_S = 30 * 3600;
-export const HISTORY_HOURS = 30;
+// 7 døgn + 6 t margin. Ca. 6–15 kB per bilde → ca. 60–150 MB for 7 døgn (Upstash gratis: 250 MB).
+export const HISTORY_HOURS = 7 * 24 + 6;
+export const HISTORY_TTL_S = HISTORY_HOURS * 3600;
 
 // Sirkler (lat, lon, radius nm) som dekker fastlandet, Nordsjøen, Norskehavet, Barentshavet og Svalbard.
 // Samme som server/bifrost/config.py. Overlapp er bevisst.
