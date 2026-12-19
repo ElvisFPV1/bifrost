@@ -254,3 +254,19 @@ body.night #app { filter: grayscale(1) brightness(0.85); }
 .popup a { color: #6b5310; }
 .maplibregl-popup-content { border-radius: var(--r) !important; }
 .fill { position: absolute !important; inset: 0; }
+
+/* ---------- posisjon i kameravisning ---------- */
+.where-choices { display: grid; gap: 8px; margin: 10px 0 8px; }
+.where-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto !important; min-height: 54px; padding: 8px 12px; text-align: left; }
+.where-btn b { font-weight: 650; font-size: 15px; }
+.where-btn span { font-size: 13px; opacity: 0.8; }
+.ar-pos { flex: 1 1 auto; min-width: 0; font-size: 12.5px; line-height: 1.2; white-space: normal; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding: 0 8px; text-align: center; }
+.ar-pos.warn { border-color: #e0a040; color: #ffd28a; }
+
+/* ---------- kartvelger ---------- */
+.map-ctl { position: absolute; z-index: 2; left: 10px; top: 10px; display: flex; gap: 6px; }
+.map-ctl select { height: 36px; max-width: 62vw; background: rgba(14, 22, 36, 0.9); color: var(--papir); border: 1px solid var(--strek); border-radius: var(--r); padding: 0 8px; }
+.map-3d { height: 36px; min-width: 44px; padding: 0 10px; background: rgba(14, 22, 36, 0.9); font-weight: 650; }
+.map-3d[aria-pressed="true"] { border-color: var(--messing); color: var(--messing); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -38,7 +38,14 @@
       </header>
       <main>
         <div id="sky-wrap" class="pane"></div>
-        <div id="map-wrap" class="pane" hidden><div id="map" class="fill"></div></div>
+        <div id="map-wrap" class="pane" hidden>
+          <div id="map" class="fill"></div>
+          <div class="map-ctl">
+            <label class="sr-only" for="basemap">Karttype</label>
+            <select id="basemap" title="Karttype"></select>
+            <button id="map-3d" class="map-3d" aria-pressed="false" title="Terreng og bygninger i 3D. Hold høyre museknapp, eller to fingre, og dra for å vippe og snu kartet.">3D</button>
+          </div>
+        </div>
         <div id="readout" class="readout" aria-live="off"></div>
         <div id="status" class="status"></div>
         <aside id="info" class="sheet" hidden>
@@ -74,9 +81,6 @@
           <label class="field">Øyehøyde over bakke eller dekk, i meter
             <input type="number" id="eye-height" min="0" max="3000" step="0.5" inputmode="decimal" />
           </label>
-          <label class="field">Bakgrunnskart
-            <select id="basemap"><option value="topo">Kartverket topo</option><option value="osm">OpenStreetMap</option></select>
-          </label>
           <div class="row" id="compass-row" hidden><button id="btn-compass-alt">Styr med kompasset, uten kamera</button></div>
           <div class="row"><button id="btn-share">Kopier lenke til denne visningen</button></div>
           <h3>Datakilder</h3>
@@ -84,12 +88,13 @@
           <p class="muted small">
             Flyposisjoner fra adsb.lol (ODbL), med adsb.fi som reserve. Satellittbaner fra CelesTrak.
             Stjerner fra d3-celestial (BSD). Planeter beregnet med Astronomy Engine.
-            Innretninger fra Sokkeldirektoratet (NLOD). Kart © Kartverket og OpenStreetMap. Høydedata fra AWS Terrain Tiles.
+            Innretninger fra Sokkeldirektoratet (NLOD). Kart © Kartverket og OpenStreetMap-bidragsytere. Stedsnavn og bygninger fra OpenFreeMap og OpenMapTiles (OpenStreetMap, ODbL). Satellittbilde: Sentinel-2 cloudless fra EOX (CC BY-NC-SA 4.0, inneholder endrede Copernicus Sentinel-data 2020). Stedsnavn ved punktet fra Kartverket. Høydedata fra AWS Terrain Tiles.
           </p>
         </aside>
 
         <div id="ar-bar" class="ar-bar" hidden>
           <button id="ar-exit" class="ar-btn">Avslutt kamera</button>
+          <button id="ar-pos" class="ar-btn ar-pos" title="Trykk for å bytte posisjon"></button>
           <button id="ar-cal" class="ar-btn">Kalibrer</button>
         </div>
         <div id="ar-msg" class="ar-msg" hidden>
@@ -98,6 +103,16 @@
             <button id="ar-cal-cancel" class="ar-btn">Avbryt</button>
             <button id="ar-cal-reset" class="ar-btn">Nullstill kalibrering</button>
           </div>
+        </div>
+
+        <div id="ar-where" class="offer" hidden role="dialog" aria-labelledby="ar-where-title">
+          <h2 id="ar-where-title">Hvor står du?</h2>
+          <p>Himmelen ser forskjellig ut fra sted til sted. Fly og satellitter havner helt feil i bildet hvis posisjonen ikke stemmer med der du står.</p>
+          <div class="where-choices">
+            <button id="ar-where-gps" class="primary where-btn"><b>Bruk GPS-posisjonen min</b><span>Viser det som er rundt deg nå</span></button>
+            <button id="ar-where-map" class="where-btn"><b>Bruk punktet i kartet</b><span id="ar-where-map-name"></span></button>
+          </div>
+          <div class="row"><button id="ar-where-cancel">Avbryt</button></div>
         </div>
 
         <div id="ar-offer" class="offer" hidden role="dialog" aria-labelledby="ar-offer-title">

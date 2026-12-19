@@ -5,9 +5,11 @@ import { acStatus, aircraftGeoJSON, aircraftObjects, ensureLive } from "./aircra
 import { ensureHistory, historyCovers, histStatus } from "./history";
 import { arActive, arPose, arState, arSupported, calibrate, resetCalibration, setFov, startAr, stopAr } from "./ar";
 import { compassActive, compassSupported, startCompass, stopCompass } from "./compass";
-import { compassName } from "./geo";
+import { compassName, fmtDist, haversine } from "./geo";
+import { coordText, placeName } from "./place";
 import type { Observer } from "./geo";
-import { MapView } from "./mapview";
+import { BASEMAPS, MapView } from "./mapview";
+import type { Basemap } from "./mapview";
 import { computeSatellites, loadSatellites, satStatus } from "./satellites";
 import { SkyView } from "./skyview";
 import { HISTORY_HOURS } from "./config";
@@ -242,7 +244,30 @@ eye.addEventListener("change", () => {
   store.set({ eyeHeight: v });
   refreshHorizon();
 });
-$("basemap").addEventListener("change", (e) => map?.setBasemap((e.target as HTMLSelectElement).value as "topo" | "osm"));
+// ---------- karttype ----------
+const basemapSel = $("basemap") as HTMLSelectElement;
+const map3dBtn = $("map-3d") as HTMLButtonElement;
+for (const [v, label] of BASEMAPS) { const o = document.createElement("option"); o.value = v; o.textContent = label; basemapSel.append(o); }
+let basemap: Basemap = "topo";
+let map3d = false;
+try {
+  const b = localStorage.getItem("bifrost-basemap") as Basemap | null;
+  if (b && BASEMAPS.some(([v]) => v === b)) basemap = b;
+  map3d = localStorage.getItem("bifrost-3d") === "1";
+} catch { /* privat modus */ }
+basemapSel.value = basemap;
+map3dBtn.setAttribute("aria-pressed", String(map3d));
+basemapSel.addEventListener("change", () => {
+  basemap = basemapSel.value as Basemap;
+  map?.setBasemap(basemap);
+  try { localStorage.setItem("bifrost-basemap", basemap); } catch { /* privat modus */ }
+});
+map3dBtn.addEventListener("click", () => {
+  map3d = !map3d;
+  map3dBtn.setAttribute("aria-pressed", String(map3d));
+  map?.set3d(map3d);
+  try { localStorage.setItem("bifrost-3d", map3d ? "1" : "0"); } catch { /* privat modus */ }
+});
 $("btn-layers").addEventListener("click", () => {
   const el = $("layers");
   el.hidden = !el.hidden;
@@ -276,6 +301,7 @@ function setView(v: "sky" | "map"): void {
     if (!map) {
       map = new MapView($("map"), s.lat, s.lon, {
         onPick: (lat, lon, opts) => {
+          pointName = opts?.name ?? null;
           store.set({ lat, lon, eyeHeight: opts?.eyeHeight ?? store.get().eyeHeight, groundElev: null });
           eye.value = String(store.get().eyeHeight);
           map!.setObserver(lat, lon);
@@ -288,6 +314,8 @@ function setView(v: "sky" | "map"): void {
           if (o) { selectObject(o); sky.setCamera({ ...sky.cam, az: o.az, alt: o.alt }, true); }
         },
       });
+      map.setBasemap(basemap);
+      if (map3d) map.set3d(true);
     } else map.resize();
     map.setView(s.lat, s.lon, s.cam.az, s.cam.fov);
     last.map = 0;
@@ -303,6 +331,7 @@ function useMyLocation(): void {
   setStatusExtra("Henter posisjon …");
   navigator.geolocation.getCurrentPosition(
     (p) => {
+      pointName = null;
       store.set({ lat: p.coords.latitude, lon: p.coords.longitude, groundElev: null });
       map?.setObserver(p.coords.latitude, p.coords.longitude, true);
       refreshHorizon();
@@ -336,15 +365,123 @@ function arMessage(text: string | null, actions = false): void {
   $("ar-msg-actions").hidden = !actions;
 }
 
-async function enterAr(): Promise<void> {
+// Navnet på punktet man står på (f.eks. en innretning), hvis kjent. Ellers slås det opp hos Kartverket.
+let pointName: string | null = null;
+type ArWhere = "gps" | "map";
+let arWhere: ArWhere | null = null;
+/** Punktet som var valgt i kartet da kameravisningen startet. */
+let mapPoint: { lat: number; lon: number; name: string | null } | null = null;
+let gpsWatch: number | null = null;
+let gpsFix = false;
+
+function rememberMapPoint(): void {
+  const s = store.get();
+  mapPoint = { lat: s.lat, lon: s.lon, name: pointName };
+}
+
+/** Viser navnet på kartpunktet (og slår det opp hvis det ikke er kjent). */
+function withPointName(cb: (text: string) => void): void {
+  const mp = mapPoint;
+  if (!mp) return;
+  const coords = coordText(mp.lat, mp.lon);
+  if (mp.name) { cb(mp.name); return; }
+  cb(coords);
+  placeName(mp.lat, mp.lon).then((n) => { if (n && mapPoint === mp) { mp.name = n; cb(n); } });
+}
+
+function setArPos(text: string, warn = false): void {
+  const b = $("ar-pos");
+  b.textContent = text;
+  b.classList.toggle("warn", warn);
+}
+
+/** Valget mellom GPS og kartpunkt. Kameraet startes først når brukeren har valgt. */
+function showWhere(): void {
   $("ar-offer").hidden = true;
   $("hint").hidden = true;
+  if (arWhere !== "gps") rememberMapPoint();
+  withPointName((t) => ($("ar-where-map-name").textContent = `${t}. Velg dette hvis du står der, eller ser på en observasjon fra det stedet.`));
+  $("ar-where").hidden = false;
+  if (!navigator.geolocation) ($("ar-where-gps") as HTMLButtonElement).disabled = true;
+}
+
+function stopGps(): void {
+  if (gpsWatch !== null) navigator.geolocation.clearWatch(gpsWatch);
+  gpsWatch = null;
+}
+
+function useGps(): void {
+  arWhere = "gps";
+  gpsFix = false;
+  stopGps();
+  setArPos("Venter på GPS …", true);
+  if (!navigator.geolocation) { useMapPoint("Telefonen gir ikke posisjon."); return; }
+  gpsWatch = navigator.geolocation.watchPosition(
+    (p) => {
+      if (arWhere !== "gps") return;
+      const { latitude: lat, longitude: lon, accuracy } = p.coords;
+      const s = store.get();
+      const moved = haversine(s.lat, s.lon, lat, lon);
+      const first = !gpsFix;
+      gpsFix = true;
+      if (first || moved > 50) {
+        pointName = null;
+        store.set({ lat, lon, groundElev: first ? null : s.groundElev });
+        map?.setObserver(lat, lon);
+        if (first || moved > 300) refreshHorizon();
+      }
+      const acc = Math.round(accuracy);
+      setArPos(`Din posisjon, GPS ±${acc < 1000 ? `${acc} m` : fmtDist(acc)}`, acc > 500);
+      if (first && mapPoint) {
+        const d = haversine(mapPoint.lat, mapPoint.lon, lat, lon);
+        if (d > 2000) {
+          withPointName((t) => arMessage(`GPS-posisjonen din er ${fmtDist(d)} fra punktet du hadde valgt i kartet (${t}). Himmelen vises nå for der du står.`));
+          setTimeout(() => { if (!calibrating) arMessage(null); }, 9000);
+        }
+      }
+    },
+    (e) => {
+      if (arWhere !== "gps") return;
+      if (gpsFix) { setArPos("GPS borte, bruker siste posisjon", true); return; }
+      useMapPoint(e.code === e.PERMISSION_DENIED ? "Fikk ikke lov til å bruke posisjonen." : "Fant ikke GPS-posisjonen.");
+    },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
+  );
+}
+
+/** Bruker punktet i kartet. `why` er satt når GPS ikke virket. */
+function useMapPoint(why?: string): void {
+  arWhere = "map";
+  stopGps();
+  const mp = mapPoint;
+  const s = store.get();
+  if (mp && (Math.abs(mp.lat - s.lat) > 1e-6 || Math.abs(mp.lon - s.lon) > 1e-6)) {
+    pointName = mp.name;
+    store.set({ lat: mp.lat, lon: mp.lon, groundElev: null });
+    map?.setObserver(mp.lat, mp.lon);
+    refreshHorizon();
+  }
+  withPointName((t) => {
+    setArPos(`Kartpunkt: ${t}`, !!why);
+    arMessage(why
+      ? `${why} Viser himmelen for punktet i kartet: ${t}. Står du et annet sted, blir fly og satellitter feil. Trykk på posisjonen øverst for å prøve GPS igjen.`
+      : `Viser himmelen for punktet i kartet: ${t}. Står du et annet sted, blir fly og satellitter feil.`);
+  });
+  setTimeout(() => { if (!calibrating) arMessage(null); }, why ? 12000 : 7000);
+}
+
+async function enterAr(where: ArWhere): Promise<void> {
+  $("ar-where").hidden = true;
   try { localStorage.setItem("bifrost-ar-offer", "1"); } catch { /* privat modus */ }
-  // Kalles direkte fra trykket: startAr ber om kompass/gyro og kamera først, så posisjon.
+  // Kalles direkte fra trykket: startAr ber om kompass/gyro og kamera, og GPS spørres i samme trykk.
   const started = startAr($("sky-wrap"));
-  useMyLocation();
+  if (where === "gps") useGps();
   const res = await started;
-  if (!res.ok) { setStatusExtra(res.message ?? "Kameravisningen kunne ikke startes."); return; }
+  if (!res.ok) {
+    stopGps(); arWhere = null;
+    setStatusExtra(res.message ?? "Kameravisningen kunne ikke startes.");
+    return;
+  }
   if (compassActive()) { stopCompass(); compassBtn.classList.remove("on"); }
   setStatusExtra("");
   setView("sky");
@@ -353,13 +490,28 @@ async function enterAr(): Promise<void> {
   ["info", "what", "layers"].forEach((id) => ($(id).hidden = true));
   document.body.classList.add("ar");
   $("ar-bar").hidden = false;
-  arMessage("Hold telefonen mot himmelen. Stemmer ikke merkene med det du ser, trykk Kalibrer.");
-  setTimeout(() => { if (!calibrating) arMessage(null); }, 6000);
+  if (where === "map") useMapPoint();
+  else if (arWhere === "gps" && $("ar-msg").hidden) {
+    arMessage("Hold telefonen mot himmelen. Stemmer ikke merkene med det du ser, trykk Kalibrer.");
+    setTimeout(() => { if (!calibrating && gpsFix) arMessage(null); }, 6000);
+  }
   forceRecompute();
 }
 
+function chooseWhere(where: ArWhere): void {
+  $("ar-where").hidden = true;
+  if (!arActive()) { void enterAr(where); return; }
+  if (where === "gps") useGps(); else useMapPoint();
+}
+$("ar-where-gps").addEventListener("click", () => chooseWhere("gps"));
+$("ar-where-map").addEventListener("click", () => chooseWhere("map"));
+$("ar-where-cancel").addEventListener("click", () => ($("ar-where").hidden = true));
+$("ar-pos").addEventListener("click", showWhere);
+
 function exitAr(): void {
   stopAr();
+  stopGps();
+  arWhere = null;
   calibrating = false;
   $("ar-cal").classList.remove("on");
   document.body.classList.remove("ar");
@@ -370,8 +522,8 @@ function exitAr(): void {
   sky.setCamera(cam, true);
 }
 
-arBtn.addEventListener("click", () => (arActive() ? exitAr() : void enterAr()));
-$("ar-offer-start").addEventListener("click", () => void enterAr());
+arBtn.addEventListener("click", () => (arActive() ? exitAr() : showWhere()));
+$("ar-offer-start").addEventListener("click", showWhere);
 $("ar-offer-skip").addEventListener("click", () => {
   $("ar-offer").hidden = true;
   try { localStorage.setItem("bifrost-ar-offer", "1"); } catch { /* privat modus */ }
@@ -404,7 +556,7 @@ sky.onArTap = (x, y) => {
   const ang = (a: SkyObject) => Math.acos(Math.max(-1, Math.min(1,
     Math.sin(a.alt * D) * Math.sin(dir.alt * D) + Math.cos(a.alt * D) * Math.cos(dir.alt * D) * Math.cos((a.az - dir.az) * D)))) / D;
   let best: SkyObject | null = null, bestA = 25;
-  for (const o of cands) { if (o.alt < -1) continue; const a = ang(o); if (a < bestA) { bestA = a; best = o; } }
+  for (const o of cands) { if (sky.farBelow(o.az, o.alt)) continue; const a = ang(o); if (a < bestA) { bestA = a; best = o; } }
   if (!best) {
     arMessage("Fant ingen måne, planet, lys stjerne eller fly nær der du trykket. Prøv igjen.", true);
     return true;
@@ -596,3 +748,6 @@ loadSatellites();
 setInterval(loadSatellites, 6 * 3600 * 1000);
 refreshHorizon();
 requestAnimationFrame(frame);
+
+// Bare under utvikling: gjør tilstanden tilgjengelig for automatiske tester.
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bifrost = { sky, store };

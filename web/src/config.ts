@@ -24,3 +24,10 @@ export const TLE_MAX_AGE_MS = 6 * 3600 * 1000;
  * Historikken hentes fra `${ADSB_PROXY}/api/history`.
  */
 export const HISTORY_HOURS = 7 * 24;
+
+/**
+ * Hvor langt under terrenget/horisonten (grader) et fly, en satellitt, planet eller stjerne kan ligge og fortsatt vises.
+ * Objekter i dette grenselandet tegnes svakt med «(bak terreng)», fordi refraksjon og unøyaktige høydedata
+ * kan gjøre at de likevel er synlige. Det som ligger lenger ned, skjules helt.
+ */
+export const BELOW_HORIZON_MARGIN_DEG = 2.5;

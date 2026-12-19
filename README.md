@@ -9,10 +9,10 @@ Et himmelkart for Norge og sokkelen. Velg hvor du står (eller en plattform offs
 - **Fly i sanntid** fra adsb.lol, med adsb.fi som reserve, innen 250 nm rundt deg. Viser kallesignal, type, høyde, fart, avstand og en sti som viser retningen.
 - **Satellitter** fra CelesTrak (ISS, Starlink, OneWeb og de mest lyssterke). Bare de som faktisk kan sees vises: solbelyst mens det er mørkt der du står.
 - **Stjerner, stjernebilder, sola, månen og planetene**, med realistisk lysstyrke i skumring og dagslys.
-- **Terreng-horisont:** fjell skjuler himmelen.
+- **Terreng-horisont:** fjell skjuler himmelen. Det som ligger mer enn 2,5° under terrenget eller horisonten, skjules helt. Det som ligger like under kanten, vises svakt med «(bak terreng)», fordi refraksjon og unøyaktige høydedata gjør at det likevel kan være synlig (`BELOW_HORIZON_MARGIN_DEG` i `web/src/config.ts`).
 - **«Hva ser jeg?»** lister alt nær trådkorset.
-- **Kart** (Kartverket/OSM) med fly, synsretningen din og offshoreinnretninger. Under «Stå her» settes du 40 m over havet.
-- **Kameravisning** på mobil: pek telefonen mot lyset, så legges fly, satellitter, planeter og de lyseste stjernene oppå kamerabildet. Bruker kamera, kompass/gyro og posisjon (siden spør ved første besøk). **Kalibrer** retter opp kompassfeil: trykk på månen, en planet, en lys stjerne eller et fly i bildet. Knip for å tilpasse synsvinkelen til kameraet. Kalibrering og synsvinkel huskes på telefonen.
+- **Kart** med fly, synsretningen din og offshoreinnretninger. Under «Stå her» settes du 40 m over havet. Karttyper (velges oppe til venstre i kartet): topografisk (Kartverket), stedsnavn (store navn på byer, tettsteder, fjell og fjorder oppå Kartverkets gråtonekart), OpenStreetMap og satellittbilde med stedsnavn. **3D**-knappen gir terreng i 3D og bygninger med høyde (vipp med to fingre eller høyre museknapp).
+- **Kameravisning** på mobil: pek telefonen mot lyset, så legges fly, satellitter, planeter og de lyseste stjernene oppå kamerabildet. Før kameraet starter, velger du om himmelen skal vises for **GPS-posisjonen** din eller for **punktet i kartet**. Valgt posisjon står øverst i bildet; trykk på den for å bytte. Er GPS-posisjonen mer enn 2 km fra kartpunktet, får du beskjed. Nektes GPS, brukes kartpunktet, med en advarsel. **Kalibrer** retter opp kompassfeil: trykk på månen, en planet, en lys stjerne eller et fly i bildet. Knip for å tilpasse synsvinkelen til kameraet. Kalibrering og synsvinkel huskes på telefonen.
 - **Nattsyn:** rød skjerm som bevarer mørkesynet når du står ute.
 - **Kompassmodus** uten kamera, og **delingslenke** med sted, tid og retning.
 - **Tidslinje** for stjerner, planeter, satellitter og fly. Fly vises 7 døgn bakover (krever innsamleren, se under). Velg «24 t» eller «7 døgn» ved tidslinjen.
@@ -78,7 +78,10 @@ cd web && npm install && npm run dev
 | Stjerner | d3-celestial (Yale Bright Star / Hipparcos) | BSD-3 |
 | Planeter, sol og måne | Astronomy Engine | MIT |
 | Innretninger | Sokkeldirektoratet, Factmaps | NLOD |
-| Kart | Kartverket, OpenStreetMap | CC BY 4.0 / ODbL |
+| Kart | Kartverket (topo, topograatone), OpenStreetMap | CC BY 4.0 / ODbL |
+| Stedsnavn og bygninger i kartet | OpenFreeMap (OpenMapTiles, OpenStreetMap) | ODbL, kreditering |
+| Satellittbilde | Sentinel-2 cloudless 2020, EOX | CC BY-NC-SA 4.0 (ikke-kommersielt) |
+| Stedsnavn ved punktet | Kartverket stedsnavn-API | CC BY 4.0 |
 | Høydedata | AWS Terrain Tiles (Terrarium) | Kildehenvisning |
 
 ## Begrensninger

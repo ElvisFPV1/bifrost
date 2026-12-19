@@ -6,6 +6,7 @@ import type { Camera, Layers, SkyObject } from "./state";
 import type { Horizon } from "./terrain";
 import type { ArPose } from "./ar";
 import { horizonAlt } from "./terrain";
+import { BELOW_HORIZON_MARGIN_DEG } from "./config";
 
 export interface SkyData {
   stars: StarField | null;
@@ -45,6 +46,10 @@ export class SkyView {
   onCamera: (c: Camera) => void = () => {};
   onSelect: (o: SkyObject | null) => void = () => {};
   private dirty = true;
+  /** Høyden (grader) til terrenghorisonten i en retning, slik den ble tegnet sist. */
+  private hz: (az: number) => number = () => 0;
+  /** Ligger objektet så langt under horisonten/terrenget at det ikke skal vises? */
+  farBelow(az: number, alt: number): boolean { return alt < this.hz(az) - BELOW_HORIZON_MARGIN_DEG; }
   /** Kameravisning: kameraets akser og brennvidde. null = vanlig himmelkart. */
   ar: ArPose | null = null;
   /** Kniping i kameravisning (faktor > 1 = zoom inn). */
@@ -164,8 +169,9 @@ export class SkyView {
     // I kameravisning: bare stjernene man ser med øynene i en by, så bildet ikke drukner
     const limMag = ar ? Math.min(L.realisticSky ? limitingMag(sunAlt) : 6, 2.6) : L.realisticSky ? limitingMag(sunAlt) : 6;
     if (d?.stars && L.constellations && !ar) this.drawConstellations(d.stars, bright);
-    if (d?.stars && L.stars) this.drawStars(d.stars, limMag);
     const hz = (az: number) => horizonAlt(L.terrain ? d?.horizon ?? null : null, az, d?.eyeHeight ?? 1.7);
+    this.hz = hz;
+    if (d?.stars && L.stars) this.drawStars(d.stars, limMag);
     const all: SkyObject[] = [];
     if (d && L.planets) all.push(...d.bodies);
     if (d && L.satellites) all.push(...d.sats);
@@ -173,7 +179,8 @@ export class SkyView {
     for (const o of all) o.hidden = o.alt < hz(o.az);
     for (const o of all) if (!o.hidden) this.drawObject(o, limMag);
     this.drawGround(hz, ar ? 0.1 : bright, !ar);
-    for (const o of all) if (o.hidden && (o.kind === "aircraft" || o.kind === "sat") && o.alt > -12) this.drawObject(o, limMag, true);
+    // Like under kanten (grenseland): tegnes svakt. Langt under terrenget: skjules helt.
+    for (const o of all) if (o.hidden && !this.farBelow(o.az, o.alt)) this.drawObject(o, limMag, true);
     this.drawCardinals(hz, bright);
     this.drawReticle();
   }
@@ -185,7 +192,9 @@ export class SkyView {
     const low = bright < 0.35 ? mix([12, 20, 40], [70, 70, 100], bright / 0.35) : mix([70, 70, 100], [170, 200, 235], (bright - 0.35) / 0.65);
     const hp = this.project(this.cam.az, 0);
     const zp = this.project(this.cam.az, 90);
-    const g = ctx.createLinearGradient(0, zp ? zp[1] : -this.h, 0, hp ? hp[1] : this.h);
+    const y0 = zp ? zp[1] : -this.h, y1 = hp ? hp[1] : this.h;
+    if (!Number.isFinite(y0) || !Number.isFinite(y1) || y0 === y1) { ctx.fillStyle = low; ctx.fillRect(0, 0, this.w, this.h); return; }
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
     g.addColorStop(0, top);
     g.addColorStop(1, low);
     ctx.fillStyle = g;
@@ -265,6 +274,7 @@ export class SkyView {
     for (let i = 0; i < n; i++) {
       const alt = s.pos[i * 4 + 1];
       if (alt < -1) continue;
+      if (alt < 30 && this.farBelow(s.pos[i * 4], alt)) continue; // bak fjellet
       const mag = s.pos[i * 4 + 2];
       if (mag > lim) continue;
       const p = this.project(s.pos[i * 4], alt);
@@ -595,7 +605,7 @@ export class SkyView {
         const ang = Math.acos(Math.max(-1, Math.min(1, v[0] * c[0] + v[1] * c[1] + v[2] * c[2]))) / DEG;
         return { o, ang };
       })
-      .filter((x) => x.ang <= maxDeg && x.o.alt > -2)
+      .filter((x) => x.ang <= maxDeg && !this.farBelow(x.o.az, x.o.alt))
       .sort((a, b) => a.ang - b.ang)
       .map((x) => x.o);
   }

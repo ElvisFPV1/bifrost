@@ -13,28 +13,96 @@ export interface MapCallbacks {
   onAircraft: (hex: string) => void;
 }
 
+export type Basemap = "topo" | "navn" | "osm" | "flyfoto";
+export const BASEMAPS: [Basemap, string][] = [
+  ["topo", "Topografisk (Kartverket)"],
+  ["navn", "Stedsnavn, store og tydelige"],
+  ["osm", "OpenStreetMap"],
+  ["flyfoto", "Satellittbilde med stedsnavn"],
+];
+
+const KV = (layer: string) => `https://cache.kartverket.no/v1/wmts/1.0.0/${layer}/default/webmercator/{z}/{y}/{x}.png`;
+const OFM_ATTR = "<a href='https://openfreemap.org/'>OpenFreeMap</a> © <a href='https://www.openmaptiles.org/'>OpenMapTiles</a> © <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a>";
+const FONT = ["Noto Sans Bold"];
+const FONT_REG = ["Noto Sans Regular"];
+// Norsk navn først, så lokalt navn
+const NAME = ["coalesce", ["get", "name:nb"], ["get", "name:no"], ["get", "name"]] as unknown as maplibregl.ExpressionSpecification;
+
 const STYLE: StyleSpecification = {
   version: 8,
-  glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
-    topo: {
-      type: "raster", tileSize: 256, maxzoom: 18,
-      tiles: ["https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png"],
-      attribution: "© <a href='https://www.kartverket.no/'>Kartverket</a>",
-    },
+    topo: { type: "raster", tileSize: 256, maxzoom: 18, tiles: [KV("topo")], attribution: "© <a href='https://www.kartverket.no/'>Kartverket</a>" },
+    grey: { type: "raster", tileSize: 256, maxzoom: 18, tiles: [KV("topograatone")], attribution: "© <a href='https://www.kartverket.no/'>Kartverket</a>" },
     osm: {
       type: "raster", tileSize: 256, maxzoom: 19,
       tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
       attribution: "© <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a>",
     },
+    sat: {
+      type: "raster", tileSize: 256, maxzoom: 15,
+      tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"],
+      attribution: "<a href='https://s2maps.eu'>Sentinel-2 cloudless</a> av EOX IT Services GmbH (inneholder endrede Copernicus Sentinel-data 2020)",
+    },
+    // OpenMapTiles-vektorfliser: stedsnavn, fjelltopper og bygninger med høyde
+    ofm: { type: "vector", url: "https://tiles.openfreemap.org/planet", attribution: OFM_ATTR },
     dem: { type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 12, tiles: [TERRAIN_URL] },
+    dem3d: { type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 12, tiles: [TERRAIN_URL] },
   },
   layers: [
     { id: "bg", type: "background", paint: { "background-color": "#a9cbe0" } },
     { id: "osm", type: "raster", source: "osm", layout: { visibility: "none" } },
+    { id: "sat", type: "raster", source: "sat", layout: { visibility: "none" } },
+    { id: "grey", type: "raster", source: "grey", layout: { visibility: "none" }, paint: { "raster-opacity": 0.75 } },
     { id: "topo", type: "raster", source: "topo" },
     { id: "hill", type: "hillshade", source: "dem", paint: { "hillshade-exaggeration": 0.25 } },
+    {
+      id: "bld3d", type: "fill-extrusion", source: "ofm", "source-layer": "building", minzoom: 14,
+      filter: ["!=", ["get", "hide_3d"], true],
+      layout: { visibility: "none" },
+      paint: {
+        "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 6], 0, "#d9d2c0", 40, "#c9a24a", 120, "#7a5b1e"],
+        "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, ["coalesce", ["get", "render_height"], 6]],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+        "fill-extrusion-opacity": 0.85,
+      },
+    },
+    // Navnelagene: brukes av «Stedsnavn» og «Satellittbilde». Store, med tykk kant så de leses på alle bakgrunner.
+    {
+      id: "nm-water", type: "symbol", source: "ofm", "source-layer": "water_name", minzoom: 5,
+      layout: { visibility: "none", "text-field": NAME, "text-font": FONT_REG, "text-size": ["interpolate", ["linear"], ["zoom"], 5, 11, 12, 15], "symbol-placement": "point", "text-letter-spacing": 0.08 },
+      paint: { "text-color": "#1d4f86", "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.6 },
+    },
+    {
+      id: "nm-peak", type: "symbol", source: "ofm", "source-layer": "mountain_peak", minzoom: 9,
+      filter: ["has", "name"],
+      layout: {
+        visibility: "none", "text-font": FONT_REG, "text-size": 12, "text-anchor": "top", "text-offset": [0, 0.4],
+        "text-field": ["format", ["get", "name"], {}, ["case", ["has", "ele"], ["concat", "\n", ["to-string", ["get", "ele"]], " moh."], ""], { "font-scale": 0.85 }],
+      },
+      paint: { "text-color": "#4a2f0b", "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.6 },
+    },
+    {
+      id: "nm-place", type: "symbol", source: "ofm", "source-layer": "place",
+      filter: ["in", ["get", "class"], ["literal", ["city", "town", "village", "hamlet", "suburb", "quarter", "neighbourhood", "island", "islet", "locality"]]],
+      layout: {
+        visibility: "none", "text-field": NAME, "text-font": FONT,
+        "symbol-sort-key": ["match", ["get", "class"], "city", 0, "town", 1, "village", 2, "suburb", 3, "island", 3, 5],
+        "text-size": ["match", ["get", "class"],
+          "city", ["interpolate", ["linear"], ["zoom"], 4, 14, 10, 22],
+          "town", ["interpolate", ["linear"], ["zoom"], 6, 12, 12, 19],
+          "village", ["interpolate", ["linear"], ["zoom"], 8, 11, 14, 17],
+          ["interpolate", ["linear"], ["zoom"], 10, 11, 15, 15]],
+        "text-max-width": 8,
+      },
+      paint: { "text-color": "#111", "text-halo-color": "rgba(255,255,255,0.95)", "text-halo-width": 2 },
+    },
   ],
+};
+
+const NAME_LAYERS = ["nm-water", "nm-peak", "nm-place"];
+const BASE_LAYERS: Record<Basemap, string[]> = {
+  topo: ["topo"], navn: ["grey", ...NAME_LAYERS], osm: ["osm"], flyfoto: ["sat", ...NAME_LAYERS],
 };
 
 function planeIcon(color: string): ImageData {
@@ -63,9 +131,10 @@ export class MapView {
     this.cb = cb;
     this.map = new maplibregl.Map({
       container: el, style: STYLE, center: [lon, lat], zoom: 6, attributionControl: { compact: true },
+      maxPitch: 75, canvasContextAttributes: { antialias: true },
     });
     this.map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
-    this.map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "top-left");
+    this.map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
     const dot = document.createElement("div");
     dot.className = "me-marker";
     this.marker = new maplibregl.Marker({ element: dot, draggable: true }).setLngLat([lon, lat]).addTo(this.map);
@@ -97,7 +166,7 @@ export class MapView {
     });
     m.addLayer({
       id: "inst-label", type: "symbol", source: "inst", minzoom: 7,
-      layout: { "text-field": ["get", "fclName"], "text-size": 11, "text-offset": [0, 1.1], "text-font": ["Open Sans Semibold"] },
+      layout: { "text-field": ["get", "fclName"], "text-size": 11, "text-offset": [0, 1.1], "text-font": FONT },
       paint: { "text-color": "#7a0f35", "text-halo-color": "#fff", "text-halo-width": 1.2 },
     });
 
@@ -109,7 +178,7 @@ export class MapView {
         "icon-rotate": ["get", "trk"], "icon-rotation-alignment": "map", "icon-allow-overlap": true,
         "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.55, 9, 0.9],
         "text-field": ["step", ["zoom"], "", 6, ["get", "label"]], "text-size": 10, "text-offset": [0, 1.4],
-        "text-font": ["Open Sans Semibold"], "text-optional": true,
+        "text-font": FONT, "text-optional": true,
       },
       paint: { "text-color": "#333", "text-halo-color": "#fff", "text-halo-width": 1 },
     });
@@ -142,6 +211,8 @@ export class MapView {
       m.on("mouseleave", l, () => (m.getCanvas().style.cursor = ""));
     }
     this.ready = true;
+    this.setBasemap(this.basemap);
+    if (this.is3d) this.set3d(true);
     if (this.pendingView) this.setView(...this.pendingView);
     this.loadInstallations();
   }
@@ -154,10 +225,27 @@ export class MapView {
     } catch { /* ikke kritisk */ }
   }
 
-  setBasemap(name: "topo" | "osm"): void {
+  private basemap: Basemap = "topo";
+  private is3d = false;
+
+  setBasemap(name: Basemap): void {
+    this.basemap = name;
     if (!this.ready) return;
-    this.map.setLayoutProperty("topo", "visibility", name === "topo" ? "visible" : "none");
-    this.map.setLayoutProperty("osm", "visibility", name === "osm" ? "visible" : "none");
+    const on = new Set(BASE_LAYERS[name] ?? BASE_LAYERS.topo);
+    for (const id of ["topo", "grey", "osm", "sat", ...NAME_LAYERS]) this.map.setLayoutProperty(id, "visibility", on.has(id) ? "visible" : "none");
+    // Bakken i satellittbildet har egen skygge
+    this.map.setPaintProperty("hill", "hillshade-exaggeration", name === "flyfoto" ? 0.1 : 0.25);
+  }
+
+  /** 3D: terreng med høyder, skrå visning og bygninger med høyde (fra OpenStreetMap). */
+  set3d(on: boolean): void {
+    this.is3d = on;
+    if (!this.ready) return;
+    const m = this.map;
+    m.setTerrain(on ? { source: "dem3d", exaggeration: 1.2 } : null);
+    m.setLayoutProperty("bld3d", "visibility", on ? "visible" : "none");
+    if (on) m.easeTo({ pitch: 60, zoom: Math.max(m.getZoom(), 11), duration: 900 });
+    else m.easeTo({ pitch: 0, bearing: 0, duration: 600 });
   }
 
   setObserver(lat: number, lon: number, fly = false): void {
