@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="nb">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' data: blob: https:; worker-src 'self' blob:; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <link rel="icon" type="image/svg+xml" href="/bifrost/icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0e1624" />
+    <link rel="manifest" href="/bifrost/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/bifrost/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Bifrost" />
+    <meta name="description" content="Se hva som er på himmelen der du står i Norge eller på sokkelen: fly, satellitter, planeter og stjerner. Laget for å sjekke observasjoner av mulige droner." />
+    <title>Bifrost – hva er det på himmelen?</title>
+    
+    <script type="module" crossorigin src="/bifrost/assets/index-BujbVGZv.js"></script>
+    <link rel="stylesheet" crossorigin href="/bifrost/assets/index-DNz3tLWc.css">
+  </head>
+  <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" class="dot"/></symbol>
+      <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 5.5 14.6 12H9.4Z" class="dot"/><path d="M9.4 12 12 18.5 14.6 12"/></symbol>
+      <symbol id="i-night" viewBox="0 0 24 24"><path d="M19.5 14.8A8 8 0 0 1 9.2 4.5a8 8 0 1 0 10.3 10.3Z"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8.5A1.5 1.5 0 0 1 5 7h2.6l1.6-2h5.6l1.6 2H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18Z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+      <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.8"/><path d="M8 21v-6.5l-1.5-.8V11A2.5 2.5 0 0 1 9 8.8h6a2.5 2.5 0 0 1 2.5 2.2v2.7l-1.5.8V21M12 15v6"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.500 13.500 6 5.500h12l2.500 8v5h-17Z"/><path d="M3.500 13.500H9a3 3 0 0 0 6 0h5.500"/></symbol>
+      <symbol id="i-analyse" viewBox="0 0 24 24"><path d="M4 8V5.500h3M17 5.500h3V8M20 16v2.500h-3M7 18.500H4V16"/><path d="M6.500 12.500h2.500l1.500-3.500 2.500 6 1.500-2.500h3"/></symbol>
+      <symbol id="i-stack" viewBox="0 0 24 24"><path d="M12 4 3 9l9 5 9-5zM3 14l9 5 9-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.500"/><path d="m15.500 15.500 5 5"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="1.200"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.500h16v10.500H11l-4.500 3.500V16H4Z"/><path d="M8 9.500h8M8 12.500h5"/></symbol>
+      <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 20V9.500h6.500V20M10.500 20V4H19v16M2.500 20h19"/><path d="M13.500 7.500h2.500M13.500 11h2.500M13.500 14.500h2.500M7 13h.500M7 16.500h.500"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    </svg>
+    <div id="app">
+      <header class="top">
+        <a class="brand" href="./" aria-label="Bifrost, til start">
+          <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><polyline points="7.00,50.00 6.62,49.70 6.26,49.39 5.94,49.08 5.68,48.76 5.50,48.44 5.40,48.12 5.39,47.80 5.47,47.49 5.65,47.20 5.90,46.91 6.22,46.64 6.59,46.38 7.01,46.14 7.43,45.91 7.86,45.69 8.26,45.47 8.63,45.26 8.93,45.03 9.17,44.80 9.33,44.56 9.40,44.29 9.40,44.01 9.31,43.70 9.16,43.37 8.96,43.01 8.71,42.63 8.44,42.24 8.16,41.84 7.91,41.43 7.68,41.03 7.51,40.64 7.40,40.26 7.37,39.91 7.42,39.59 7.55,39.31 7.77,39.06 8.07,38.85 8.43,38.68 8.84,38.54 9.30,38.43 9.77,38.34 10.25,38.27 10.72,38.19 11.15,38.11 11.54,38.01 11.87,37.88 12.13,37.72 12.33,37.52 12.45,37.27 12.50,36.97 12.49,36.63 12.43,36.24 12.32,35.82 12.20,35.38 12.07,34.91 11.94,34.44 11.84,33.98 11.78,33.54 11.76,33.13 11.81,32.76 11.93,32.45 12.11,32.19 12.36,31.99 12.68,31.86 13.05,31.78 13.47,31.76 13.92,31.78 14.40,31.84 14.88,31.91 15.35,31.99 15.81,32.06 16.23,32.11 16.60,32.12 16.93,32.08 17.21,31.98 17.43,31.81 17.59,31.58 17.71,31.28 17.79,30.93 17.84,30.52 17.87,30.07 17.89,29.59 17.92,29.11 17.96,28.63 18.02,28.17 18.12,27.75 18.26,27.39 18.45,27.09 18.68,26.87 18.96,26.72 19.28,26.66 19.64,26.67 20.03,26.75 20.45,26.89 20.88,27.08 21.31,27.29 21.74,27.52 22.16,27.74 22.55,27.94 22.92,28.09 23.26,28.19 23.57,28.22 23.85,28.17 24.09,28.05 24.31,27.84 24.51,27.56 24.69,27.22 24.87,26.82 25.04,26.39 25.21,25.94 25.40,25.49 25.59,25.06 25.81,24.67 26.05,24.33 26.31,24.07 26.59,23.89 26.89,23.79 27.21,23.79 27.54,23.87 27.89,24.04 28.23,24.28 28.58,24.57 28.93,24.90 29.26,25.25 29.59,25.60 29.91,25.93 30.22,26.22 30.52,26.45 30.80,26.61 31.08,26.70 31.36,26.70 31.63,26.62 31.90,26.46 32.18,26.22 32.47,25.92 32.76,25.58 33.07,25.22 33.38,24.84 33.70,24.49 34.03,24.16 34.36,23.89 34.69,23.68 35.02,23.56 35.34,23.52 35.65,23.57 35.95,23.71 36.23,23.94 36.49,24.24 36.74,24.60 36.97,25.01 37.18,25.44 37.39,25.88 37.59,26.31 37.78,26.71 37.98,27.05 38.20,27.34 38.42,27.55 38.67,27.68 38.95,27.72 39.24,27.69 39.57,27.59 39.92,27.43 40.30,27.21 40.70,26.97 41.11,26.72 41.53,26.47 41.94,26.25 42.35,26.07 42.74,25.94 43.11,25.89 43.44,25.91 43.74,26.02 44.00,26.21 44.21,26.48 44.39,26.82 44.52,27.21 44.62,27.66 44.70,28.13 44.76,28.61 44.81,29.09 44.86,29.54 44.93,29.96 45.03,30.33 45.16,30.63 45.33,30.87 45.55,31.04 45.81,31.13 46.13,31.17 46.50,31.15 46.90,31.09 47.34,30.99 47.81,30.88 48.28,30.78 48.76,30.68 49.21,30.62 49.64,30.60 50.03,30.64 50.37,30.74 50.65,30.90 50.86,31.13 51.01,31.42 51.10,31.77 51.13,32.17 51.11,32.61 51.04,33.07 50.95,33.55 50.85,34.02 50.75,34.48 50.67,34.92 50.62,35.31 50.62,35.67 50.67,35.97 50.79,36.23 50.98,36.43 51.24,36.59 51.56,36.70 51.94,36.78 52.37,36.84 52.83,36.89 53.31,36.93" fill="none" stroke="#c9a24a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 54 H61" stroke="#ece6d6" stroke-width="3" stroke-linecap="round"/><polygon points="58.31,24.93 59.67,29.57 64.31,30.93 59.67,32.29 58.31,36.93 56.95,32.29 52.31,30.93 56.95,29.57" fill="#ece6d6"/></svg>
+          <span class="wordmark">Bifrost</span>
+        </a>
+        <div class="where">
+          <button id="btn-loc" class="tool" title="Bruk posisjonen til telefonen eller PC-en" aria-label="Bruk min posisjon"><svg><use href="#i-locate"/></svg></button>
+          <div id="loc-label" class="loc"></div>
+          <button id="btn-lang" class="tool lang" title="Bytt til engelsk" aria-label="Bytt til engelsk" data-no-i18n>EN</button>
+        </div>
+        <button id="btn-search" class="search-btn" title="Søk etter adresse, sted eller koordinater" aria-label="Søk etter sted"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Søk etter sted</span></button>
+        <div class="seg" role="group" aria-label="Visning">
+          <button id="btn-view" class="seg-toggle" data-view="sky" aria-label="Bytt mellom himmel og kart"><span class="s-sky">Himmel</span><span class="s-map">Kart</span></button>
+        </div>
+        <button id="btn-what" class="primary" title="List det som er nær trådkorset midt i bildet">Hva ser jeg?</button>
+        
+        <button id="btn-ar" class="tool" title="Kameravisning: pek telefonen mot lyset" aria-label="Kameravisning" hidden><svg><use href="#i-camera"/></svg></button>
+        <button id="btn-compass" class="tool" title="Styr med mobilens kompass" aria-label="Kompassmodus"><svg><use href="#i-compass"/></svg></button>
+        <button id="btn-night" class="tool" title="Nattsyn: rød skjerm som ikke ødelegger mørkesynet" aria-label="Nattsyn" aria-pressed="false"><svg><use href="#i-night"/></svg></button>
+        <button id="btn-layers" class="tool" title="Lag og innstillinger" aria-label="Lag og innstillinger"><svg><use href="#i-settings"/></svg></button>
+      </header>
+      <main>
+        <div id="sky-wrap" class="pane"></div>
+        <div id="map-wrap" class="pane" hidden>
+          <div id="map" class="fill"></div>
+          <div id="map3d" class="fill" hidden></div>
+          <div class="map-ctl">
+            <button id="btn-maplag" class="map-3d" aria-expanded="false" aria-controls="maplag" title="Velg karttype og hva som vises i kartet"><svg aria-hidden="true"><use href="#i-stack"/></svg><span>Kartlag</span></button>
+            <button id="map-3d" class="map-3d" aria-pressed="false" title="Terreng og bygninger i 3D. Hold høyre museknapp, eller to fingre, og dra for å vippe og snu kartet.">3D</button>
+            <button id="map-photo" class="map-3d" aria-pressed="false" title="Fotorealistisk 3D av bygg og terreng (Google)">Foto-3D</button>
+            <div class="map-lag" role="group" aria-label="Lag i kartet">
+              <button id="map-lights" class="map-3d" aria-pressed="true" title="Vis eller skjul ting på bakken som kan gi lys på himmelen: vindturbiner, master, broer, fyr og annet"><i class="sw glight"></i>Bakkelys</button>
+              <button id="map-inst" class="map-3d" aria-pressed="true" title="Vis eller skjul oljeinstallasjonene"><i class="sw inst"></i>Oljeinstallasjoner</button>
+            </div>
+          </div>
+        </div>
+        <div id="search" class="search" hidden role="search">
+          <form id="search-form">
+            <svg aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="search-q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Adresse, sted eller koordinater"
+              role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" aria-label="Søk etter adresse, sted eller koordinater" />
+            <button id="search-close" type="button" class="tool" aria-label="Lukk"><svg><use href="#i-close"/></svg></button>
+          </form>
+          <p id="search-msg" class="muted small" role="status" hidden></p>
+          <ul id="search-list" role="listbox" aria-label="Treff"></ul>
+        </div>
+        <div id="share-dock" class="share-dock" hidden>
+          <button id="people-chip" class="chip" hidden></button>
+          <button id="share-start" class="chip share-start"><svg><use href="#i-person"/></svg><span>Bruk posisjonen min</span></button>
+          <div id="share-bar" class="share-bar" hidden>
+            <button id="share-fold" class="share-live" aria-expanded="true" title="Vis eller skjul knappene"><i></i><span id="share-text"></span></button>
+            <button id="coord-chip" class="coord-chip" title="Trykk for å bytte format eller kopiere"><span>Posisjonen din</span><b id="coord-text"></b></button>
+            <button id="share-stop">Stopp deling av posisjon</button>
+            <button id="share-file" hidden>Last opp bilde/video</button>
+            <button id="share-cam" class="primary" hidden>Kamera (AR-modus)</button>
+            <button id="share-chat" class="chat-btn"><svg aria-hidden="true"><use href="#i-chat"/></svg><span>Skriv til Sentral</span><b class="chat-n" hidden></b></button>
+          </div>
+        </div>
+        <input type="file" id="share-input" accept="image/*,video/*" hidden />
+        <div id="readout" class="readout" aria-live="off"></div>
+        <div id="past-banner" class="past-banner" hidden></div>
+        <div id="status" class="status"></div>
+        <aside id="info" class="sheet" hidden>
+          <div class="sheet-head">
+            <div><h2 id="info-title"></h2><p id="info-kind" class="kindline"></p></div>
+            <button class="close tool" data-close="info" aria-label="Lukk"><svg><use href="#i-close"/></svg></button>
+          </div>
+          <div id="info-photo" class="photo" hidden></div>
+          <p id="info-verdict" class="verdict" hidden></p>
+          <table id="info-table"></table>
+          <div class="row">
+            <button id="info-center">Sentrer</button>
+            <button id="info-sky" class="primary" hidden>Se på himmelen</button>
+            <button id="info-share" title="Del hva dette er, med tidspunkt, retning og lenke til samme visning">Del observasjon</button>
+            <label class="chk"><input type="checkbox" id="info-follow" /> Følg med kameraet</label>
+            <a id="info-link" target="_blank" rel="noopener"></a>
+          </div>
+        </aside>
+
+        
+
+        <aside id="media" class="sheet media-sheet" hidden>
+          <div class="sheet-head">
+            <div><h2 id="media-title"></h2><p id="media-kind" class="kindline"></p></div>
+            <button class="close tool" data-close="media" aria-label="Lukk"><svg><use href="#i-close"/></svg></button>
+          </div>
+          <div id="media-view" class="media-view"></div>
+          
+          <div class="row">
+            
+            <a id="media-open" target="_blank" rel="noopener">Åpne i full størrelse</a>
+            <button id="media-del" hidden>Slett</button>
+          </div>
+        </aside>
+
+        <aside id="what" class="sheet" hidden>
+          <div class="sheet-head">
+            <h2>Nær trådkorset</h2>
+            <button class="close tool" data-close="what" aria-label="Lukk"><svg><use href="#i-close"/></svg></button>
+          </div>
+          <p class="lead">Det nærmeste først. Trykk på en linje for detaljer.</p>
+          <ul id="what-list" class="list"></ul>
+        </aside>
+
+        <aside id="maplag" class="sheet maplag" hidden aria-label="Kartlag">
+          <div class="sheet-head">
+            <h2>Kartlag</h2>
+            <button class="close tool" data-close="maplag" aria-label="Lukk"><svg><use href="#i-close"/></svg></button>
+          </div>
+          <div class="goto">
+            <button id="go-me">Der jeg står</button><button id="go-no">Hele Norge</button><button id="go-sea">Sokkelen</button>
+          </div>
+          <h3>Karttype</h3>
+          <div id="basemap" class="bases" role="radiogroup" aria-label="Karttype"></div>
+          <h3>I lufta <button class="all" data-all="ac"><span>Vis alle</span><span hidden>Skjul alle</span></button></h3>
+          <div class="grid2">
+            <label class="chk"><input type="checkbox" data-ac="plane" /><i class="sw ac"></i>Fly</label>
+            <label class="chk"><input type="checkbox" data-ac="heli" /><svg class="sw-heli" viewBox="-13 -16 26 32" aria-hidden="true"><path d="M-1 3v10h2V3z"/><ellipse cy="-3.500" rx="4" ry="7"/><path d="M-4 13h8M-9-12 9 5M9-12-9 5"/></svg>Helikopter</label>
+            <label class="chk"><input type="checkbox" data-ac="ogn" /><i class="sw ogn"></i>Seilfly, paraglider (OGN)</label>
+            <label class="chk"><input type="checkbox" data-ac="drone" /><i class="sw drone"></i>Drone</label>
+            <label class="chk"><input type="checkbox" data-ac="mil" /><i class="sw mil"></i>Militært</label>
+          </div>
+          <h3>Bakkelys <button class="all" data-all="ground"><span>Vis alle</span><span hidden>Skjul alle</span></button></h3>
+          <p class="muted small lagoff" id="lights-off" hidden>Bakkelys er slått av. Huk av en type for å slå det på.</p>
+          <div class="grounds">
+            <label class="chk"><input type="checkbox" data-ground="turbine" /><span>Vindturbiner</span><b class="n"></b></label>
+            <label class="chk"><input type="checkbox" data-ground="mast" /><span>Master og tårn</span><b class="n"></b></label>
+            <label class="chk"><input type="checkbox" data-ground="tall" /><span>Skorsteiner, kraner og høyhus</span><b class="n"></b></label>
+            <label class="chk"><input type="checkbox" data-ground="bridge" /><span>Broer over 100 m</span><b class="n"></b></label>
+            <label class="chk"><input type="checkbox" data-ground="sea" /><span>Fyr, lykter og sjømerker</span><b class="n"></b></label>
+            <label class="chk"><input type="checkbox" data-ground="sport" /><span>Flomlys og lysløyper</span><b class="n"></b></label>
+            <label class="chk"><input type="checkbox" data-ground="plants" /><span>Veksthus og industri</span><b class="n"></b></label>
+            <label class="chk"><input type="checkbox" data-ground="airport" /><span>Flyplasser</span><b class="n"></b></label>
+          </div>
+          <label class="chk opt"><input type="checkbox" data-opt="allLights" />Vis små lys også når kartet er zoomet ut</label>
+          <h3>På sokkelen</h3>
+          <label class="chk"><input type="checkbox" id="lag-inst" /><i class="sw inst"></i>Oljeinstallasjoner</label>
+          <h3>Hjelp i kartet</h3>
+          <div class="opts">
+            <label class="chk"><input type="checkbox" data-opt="names" />Navn på fly, plattformer og bakkelys</label>
+            <label class="chk"><input type="checkbox" data-opt="view" /><i class="sw view"></i>Det du ser på himmelen</label>
+            <label class="chk"><input type="checkbox" data-opt="rings" />Avstandsringer rundt deg (5–100 km)</label>
+          </div>
+          <div class="row"><button id="lag-reset">Tilbakestill valgene</button></div>
+        </aside>
+
+        <aside id="layers" class="sheet" hidden>
+          <div class="sheet-head">
+            <h2>Lag og innstillinger</h2>
+            <button class="close tool" data-close="layers" aria-label="Lukk"><svg><use href="#i-close"/></svg></button>
+          </div>
+          <h3>Vis på himmelen</h3>
+          <div class="grid2" id="layer-checks"></div>
+          <h3>Der du står</h3>
+          <label class="field">Øyehøyde over bakke eller dekk, i meter
+            <input type="number" id="eye-height" min="0" max="3000" step="0.5" inputmode="decimal" />
+          </label>
+          <div class="row" id="compass-row" hidden><button id="btn-compass-alt">Styr med kompasset, uten kamera</button></div>
+          
+          
+          
+          <h3>Datakilder</h3>
+          
+          <p class="muted small" id="server-health"></p>
+          <p class="muted small">
+            Flyposisjoner fra adsb.lol (ODbL) og adsb.fi, og når nøkler er lagt inn også FlyItalyADSB (CC BY-SA 4.0) og airplanes.live. Seilfly, paraglidere og droner fra Open Glider Network (ODbL; personvernvalgene i OGN-databasen følges, og OGN-data lagres bare i 24 timer). Flybilder fra Planespotters.net (fotografen står ved bildet). Satellittbaner fra CelesTrak.
+            Stjerner fra d3-celestial (BSD). Planeter beregnet med Astronomy Engine.
+            Innretninger fra Sokkeldirektoratet (NLOD). Bakkelys: vindturbiner fra NVE, fyr og lykter fra Kystverket og broer fra Statens vegvesen (alle NLOD), resten fra OpenStreetMap (ODbL). Oversikten er ikke fullstendig. Kart © Kartverket og OpenStreetMap-bidragsytere. Foto-3D fra Google og Cesium. Stedsnavn og bygninger, også dem på himmelen, fra OpenFreeMap og OpenMapTiles (OpenStreetMap, ODbL). Satellittbilde: Sentinel-2 cloudless fra EOX (CC BY-NC-SA 4.0, inneholder endrede Copernicus Sentinel-data 2020). Stedsnavn ved punktet fra Kartverket. Stedssøk: adresser og stedsnavn fra Kartverket (CC BY 4.0) og Photon fra komoot (OpenStreetMap, ODbL); det du skriver i søkefeltet, sendes dit. Høydedata fra AWS Terrain Tiles.
+          </p>
+        </aside>
+
+        <div id="ar-bar" class="ar-bar" hidden>
+          <button id="ar-exit" class="ar-btn">Avslutt kamera</button>
+          <button id="ar-pos" class="ar-btn ar-pos" title="Trykk for å bytte posisjon"></button>
+          <button id="ar-cal" class="ar-btn">Kalibrer</button>
+        </div>
+        <div id="ar-msg" class="ar-msg" hidden>
+          <p id="ar-msg-text"></p>
+          <div class="row" id="ar-msg-actions" hidden>
+            <button id="ar-cal-cancel" class="ar-btn">Avbryt</button>
+            <button id="ar-cal-reset" class="ar-btn">Nullstill kalibrering</button>
+          </div>
+        </div>
+
+        <div id="sky-tools" class="sky-tools" hidden>
+          <button id="ar-chat" class="ar-btn chat-btn" aria-label="Skriv til Sentral" title="Skriv til Sentral"><svg aria-hidden="true"><use href="#i-chat"/></svg><b class="chat-n" hidden></b></button>
+          <button id="ar-show" class="ar-btn" aria-controls="ar-lag" title="Velg hva som vises i kamerabildet"><svg aria-hidden="true"><use href="#i-stack"/></svg><span>Lag</span><b class="chat-n ar-off-n" hidden></b></button>
+          <button id="ar-what" class="ar-btn" title="List det som er nær trådkorset midt i bildet"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Hva ser jeg?</span></button>
+          <button id="ar-auto" class="ar-btn" aria-pressed="true" title="Finner månen eller en klar planet i kamerabildet og flytter ringer og navn på plass"><svg aria-hidden="true"><use href="#i-target"/></svg><span>Auto-kalibrer</span></button>
+          <button id="btn-buildings" class="ar-btn" aria-pressed="true" title="Vis eller skjul bygningene rundt deg"><svg aria-hidden="true"><use href="#i-building"/></svg><span>Bygg</span></button>
+        </div>
+        <section id="ar-lag" class="ar-lag" hidden aria-label="Vis i kamerabildet">
+          <div class="ar-lag-head"><h2>Vis i kamerabildet</h2><button id="ar-lag-close" class="primary">Ferdig</button></div>
+          <div id="ar-lag-list"></div>
+        </section>
+        <button id="new-version" class="new-version" hidden>Ny versjon er klar. Trykk for å laste siden på nytt</button>
+        <div id="chat-toast" class="chat-toast" role="alert" hidden>
+          <b>Melding fra Bifrost Sentral</b>
+          <p id="chat-toast-text"></p>
+          <div class="row"><button id="chat-toast-open" class="primary">Svar</button><button id="chat-toast-close">Lukk</button></div>
+        </div>
+        <aside id="chat" class="sheet chat" hidden aria-labelledby="chat-title">
+          <div class="sheet-head">
+            <h2 id="chat-title"></h2>
+            <button id="chat-close" class="close tool" aria-label="Lukk"><svg><use href="#i-close"/></svg></button>
+          </div>
+          <ul id="chat-list" aria-live="polite"></ul>
+          <p id="chat-empty" class="muted small">Skriv til hjelperne i Bifrost Sentral. De ser også hvor du er.</p>
+          <div id="chat-quick" class="chat-quick"></div>
+          <form id="chat-form">
+            <textarea id="chat-text" rows="1" maxlength="500" enterkeyhint="send" placeholder="Skriv en melding" aria-label="Skriv en melding"></textarea>
+            <button id="chat-send" class="primary">Send</button>
+          </form>
+          <p id="chat-err" class="share-err" role="alert" hidden></p>
+          <p class="muted small">Samtalen slettes 24 timer etter siste melding.</p>
+        </aside>
+        <div id="coord-box" class="offer coord-box" hidden role="dialog" aria-labelledby="coord-title">
+          <h2 id="coord-title">Koordinater</h2>
+          <p class="muted small">Trykk på formatet du vil bruke. Det huskes til neste gang.</p>
+          <ul id="coord-list"></ul>
+          <div class="row"><button id="coord-close">Lukk</button></div>
+        </div>
+
+        <p id="cast-state" class="cast-state" role="status" hidden></p>
+        <div id="cap-bar" class="cap-bar" hidden>
+          <button id="cap-photo" class="ar-btn">Ta bilde</button>
+          <button id="cap-video" class="ar-btn">Film</button>
+          <button id="cap-live" class="ar-btn">Send direkte</button>
+        </div>
+
+        <div id="share-ask" class="offer" hidden role="dialog" aria-labelledby="share-ask-title">
+          
+          <h2 id="share-ask-title">Ser du noe på himmelen?</h2>
+          <p>Bifrost viser fly, satellitter, planeter og stjerner der du står. Da trenger den GPS-posisjonen din.</p>
+          <p><b>Når du bruker posisjonen din, kan hjelperne i Bifrost Sentral se hvor du er og det du sender inn.</b> Andre som åpner siden, ser det ikke.</p>
+          <p class="muted small">Posisjonen vises så lenge siden er åpen, og du kan stoppe når du vil. Bilder og video slettes etter 7 døgn, og du kan slette dem før. Direktebilder lagres ikke.</p>
+          
+          
+          <p id="share-err" class="share-err" role="alert" hidden></p>
+          <div class="row">
+            <button id="share-yes" class="primary">Bruk posisjonen min</button>
+            <button id="share-no">Bare se på kartet</button>
+          </div>
+        </div>
+
+        <div id="cap-review" class="offer cap-review" hidden role="dialog" aria-labelledby="cap-title">
+          <h2 id="cap-title">Sende dette til Bifrost Sentral?</h2>
+          <div id="cap-view" class="media-view"></div>
+          <p id="cap-dir-text" class="cap-dir-text"></p>
+          <div id="cap-dir" class="cap-dir">
+            <svg id="cap-dial" viewBox="-30 -30 60 60" aria-hidden="true"><circle r="27"/><text y="-17">N</text><path d="M0 -15 6 11 0 6 -6 11Z"/></svg>
+            <input type="range" id="cap-az" min="0" max="359" step="1" value="0" aria-label="Retningen bildet er tatt i" />
+          </div>
+          <label id="cap-time-row" class="field">Når ble det tatt?
+            <input type="datetime-local" id="cap-time" step="1" />
+          </label>
+          <p class="muted small" id="cap-note"></p>
+          <p id="cap-err" class="share-err" role="alert" hidden></p>
+          <div class="row">
+            <button id="cap-send" class="primary">Send inn</button>
+            <button id="cap-drop">Forkast</button>
+          </div>
+        </div>
+
+        <div id="ar-where" class="offer" hidden role="dialog" aria-labelledby="ar-where-title">
+          <h2 id="ar-where-title">Hvor står du?</h2>
+          <p>Himmelen ser forskjellig ut fra sted til sted. Fly og satellitter havner helt feil i bildet hvis posisjonen ikke stemmer med der du står.</p>
+          <div class="where-choices">
+            <button id="ar-where-gps" class="primary where-btn"><b>Bruk GPS-posisjonen min</b><span>Viser det som er rundt deg nå</span></button>
+            <button id="ar-where-map" class="where-btn"><b>Bruk punktet i kartet</b><span id="ar-where-map-name"></span></button>
+          </div>
+          <div class="row"><button id="ar-where-cancel">Avbryt</button></div>
+        </div>
+
+        <div id="ar-offer" class="offer" hidden role="dialog" aria-labelledby="ar-offer-title">
+          <h2 id="ar-offer-title">Pek telefonen mot lyset</h2>
+          <p>Bifrost kan bruke kameraet, kompasset og posisjonen til telefonen. Da legges fly, satellitter, planeter og stjerner oppå kamerabildet, så du ser hva lyset på himmelen er.</p>
+          <p class="muted small">Telefonen spør om lov til kamera, bevegelse og posisjon. Kamerabildet sendes ikke med mindre du selv sender det inn.</p>
+          <div class="row">
+            <button id="ar-offer-start" class="primary">Start kameravisning</button>
+            <button id="ar-offer-skip">Ikke nå</button>
+          </div>
+        </div>
+
+        <div id="intro" class="intro" hidden role="dialog" aria-labelledby="intro-title">
+          <div class="intro-card">
+            <h2 id="intro-title">Hva er det på himmelen?</h2>
+            <ol>
+              <li><b>Kart:</b> trykk der du sto, så ser du himmelen derfra.</li>
+              <li><b>Dra</b> i himmelen for å snu deg. Knip eller rull for å zoome.</li>
+              <li><b>Trykk på et lys</b> for å se hva det er: fly, satellitt, planet eller stjerne.</li>
+              <li><b>Hva ser jeg?</b> lister alt nær trådkorset. <b>Tidslinjen</b> nederst tar deg tilbake til da du så det.</li>
+            </ol>
+            <button id="intro-ok" class="primary">Kom i gang</button>
+          </div>
+        </div>
+
+        <div id="hint" class="hint">
+          <p><b>Så du noe på himmelen?</b>  Dra i himmelen for å snu deg, og knip eller rull for å zoome. Trykk på et lys for å se hva det er.</p>
+        </div>
+      </main>
+
+      <footer class="timebar">
+        <div class="t-now">
+          <button id="t-live" class="live" title="Gå til sanntid"><span class="led"></span><span class="t-live-label">Sanntid</span></button>
+        </div>
+        <div class="t-scale">
+          <button id="t-back" class="step" title="10 minutter tilbake">−10 min</button>
+          <input type="range" id="t-slider" min="-86400" max="43200" step="10" value="0" aria-label="Tidspunkt, fra 24 timer siden til 12 timer fram" />
+          <button id="t-fwd" class="step" title="10 minutter fram">+10 min</button>
+          <div class="ticks" aria-hidden="true">
+            <span style="--p:0">−24 t</span><span style="--p:.1667">−18</span><span style="--p:.3333">−12</span><span style="--p:.5">−6</span><span class="now" style="--p:.6667">nå</span><span style="--p:.8333">+6</span><span style="--p:1">+12 t</span>
+          </div>
+        </div>
+        <div class="t-ctrl">
+          <select id="t-range" title="Hvor langt tilbake tidslinjen går" aria-label="Tidslinjens lengde">
+            <option value="1">24 t</option><option value="7">7 døgn</option><option value="60">60 døgn (arkiv)</option>
+          </select>
+          <select id="t-speed" title="Spill av tiden" aria-label="Avspilling">
+            <option value="0">Pause</option><option value="1">Spill 1×</option><option value="10">Spill 10×</option>
+            <option value="60">Spill 60×</option><option value="600">Spill 600×</option>
+          </select>
+          <input type="datetime-local" id="t-input" step="1" aria-label="Velg dato og klokkeslett" />
+        </div>
+      </footer>
+    </div>
+    
+    <div id="night-filter" hidden></div>
+  </body>
+</html>

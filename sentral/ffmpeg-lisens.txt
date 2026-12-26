@@ -1,0 +1,4 @@
+Media Analyse i Bifrost Sentral bruker FFmpeg (ffmpeg-core.wasm, npm-pakken @ffmpeg/core 0.13.0, uendret) til å gjøre om video.
+Lisens: GPL-2.0-or-later, https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+Kildekode og byggeoppskrift: https://github.com/ffmpegwasm/ffmpeg.wasm
+FFmpeg: https://ffmpeg.org  x264: https://www.videolan.org/developers/x264.html
